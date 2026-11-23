@@ -1,4 +1,4 @@
-import { DocumentFormat, DocumentStatus, UserRole } from '../enums';
+import { DocumentFormat, DocumentStatus, UserRole } from '../enums/index.js';
 
 export interface ApiResponse<T> {
   success: boolean;

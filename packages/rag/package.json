@@ -2,16 +2,16 @@
   "name": "@knowly/rag",
   "version": "0.1.0",
   "private": true,
-  "main": "./src/index.ts",
-  "types": "./src/index.ts",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
   "exports": {
-    ".": "./src/index.ts",
-    "./chunking": "./src/chunking/index.ts",
-    "./retrieval": "./src/retrieval/index.ts",
-    "./reranking": "./src/reranking/index.ts",
-    "./context": "./src/context/index.ts"
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
   },
   "scripts": {
+    "build": "tsc",
     "typecheck": "tsc --noEmit",
     "clean": "rimraf dist"
   },
@@ -26,4 +26,3 @@
     "typescript": "^5.8.2"
   }
 }
-

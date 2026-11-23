@@ -1,0 +1,95 @@
+import base64
+from fastapi import APIRouter, HTTPException
+from app.schemas.rag import (
+    DocumentProcessRequest,
+    DocumentProcessResponse,
+    SearchQuery,
+    SearchResponse,
+    SearchResultItem,
+)
+from app.services.extractor import DocumentExtractor
+from app.services.chunker import TextChunker
+from app.services.chroma_service import chroma_service
+
+router = APIRouter()
+
+@router.get("/health")
+async def health_check():
+    return {
+        "status": "ok",
+        "service": "knowly-rag-service",
+        "chroma_connected": True
+    }
+
+@router.post("/process-document", response_model=DocumentProcessResponse)
+async def process_document(request: DocumentProcessRequest):
+    """
+    Full pipeline: Extract raw file bytes -> Intelligent Chunking -> ChromaDB Storage.
+    """
+    if not request.file_bytes_base64:
+        raise HTTPException(status_code=400, detail="file_bytes_base64 is required")
+
+    try:
+        raw_bytes = base64.b64decode(request.file_bytes_base64)
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=f"Invalid base64 payload: {str(e)}")
+
+    # Step 1: Extraction
+    pages = DocumentExtractor.extract(raw_bytes, request.format)
+
+    # Step 2: Intelligent Chunking
+    chunker = TextChunker(chunk_size=request.chunk_size, chunk_overlap=request.chunk_overlap)
+    all_chunks = []
+    chunk_counter = 0
+
+    for page_num, text in pages:
+        chunks = chunker.split(
+            text=text,
+            document_id=request.document_id,
+            knowledge_base_id=request.knowledge_base_id,
+            page_number=page_num,
+            start_chunk_idx=chunk_counter
+        )
+        all_chunks.extend(chunks)
+        chunk_counter += len(chunks)
+
+    # Step 3: Index into ChromaDB
+    chroma_service.add_chunks(request.knowledge_base_id, all_chunks)
+
+    total_tokens = sum(c.metadata.token_count for c in all_chunks)
+    collection_name = f"kb_{request.knowledge_base_id.replace('-', '_')}"
+
+    return DocumentProcessResponse(
+        document_id=request.document_id,
+        knowledge_base_id=request.knowledge_base_id,
+        status="INDEXED",
+        chunk_count=len(all_chunks),
+        total_tokens=total_tokens,
+        collection_name=collection_name
+    )
+
+@router.post("/search", response_model=SearchResponse)
+async def search_vectors(query: SearchQuery):
+    """Semantic vector search against ChromaDB collection."""
+    results = chroma_service.query(
+        knowledge_base_id=query.knowledge_base_id,
+        query_text=query.query,
+        top_k=query.top_k
+    )
+
+    items = [
+        SearchResultItem(
+            id=r["id"],
+            content=r["content"],
+            score=r["score"],
+            metadata=r["metadata"]
+        )
+        for r in results
+    ]
+
+    return SearchResponse(
+        query=query.query,
+        knowledge_base_id=query.knowledge_base_id,
+        results=items
+    )
+

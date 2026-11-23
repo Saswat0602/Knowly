@@ -1,0 +1,48 @@
+from typing import List, Optional, Dict, Any
+from pydantic import BaseModel, Field
+
+class ChunkMetadata(BaseModel):
+    chunk_index: int
+    page_number: Optional[int] = None
+    token_count: int = 0
+    document_id: str
+    knowledge_base_id: str
+
+class ChunkItem(BaseModel):
+    content: str
+    metadata: ChunkMetadata
+
+class DocumentProcessRequest(BaseModel):
+    document_id: str
+    knowledge_base_id: str
+    filename: str
+    file_bytes_base64: Optional[str] = None
+    file_url: Optional[str] = None
+    format: str = "PDF"  # PDF, DOCX, TXT, MARKDOWN
+    chunk_size: int = 800
+    chunk_overlap: int = 80
+
+class DocumentProcessResponse(BaseModel):
+    document_id: str
+    knowledge_base_id: str
+    status: str
+    chunk_count: int
+    total_tokens: int
+    collection_name: str
+
+class SearchQuery(BaseModel):
+    knowledge_base_id: str
+    query: str
+    top_k: int = Field(default=5, ge=1, le=50)
+
+class SearchResultItem(BaseModel):
+    id: str
+    content: str
+    score: float
+    metadata: Dict[str, Any]
+
+class SearchResponse(BaseModel):
+    query: str
+    knowledge_base_id: str
+    results: List[SearchResultItem]
+

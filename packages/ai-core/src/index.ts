@@ -1,4 +1,3 @@
-export * from './interfaces';
-export * from './providers';
-export * from './prompts';
-
+export * from './interfaces/index.js';
+export * from './providers/index.js';
+export * from './prompts/index.js';

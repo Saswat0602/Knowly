@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { DocumentFormat } from '../enums';
+import { DocumentFormat } from '../enums/index.js';
 
 export const createKnowledgeBaseSchema = z.object({
   name: z.string().min(2, 'Name must be at least 2 characters').max(100),
