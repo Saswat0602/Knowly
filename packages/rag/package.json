@@ -1,0 +1,29 @@
+{
+  "name": "@knowly/rag",
+  "version": "0.1.0",
+  "private": true,
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./chunking": "./src/chunking/index.ts",
+    "./retrieval": "./src/retrieval/index.ts",
+    "./reranking": "./src/reranking/index.ts",
+    "./context": "./src/context/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "clean": "rimraf dist"
+  },
+  "dependencies": {
+    "@knowly/ai-core": "workspace:*",
+    "@knowly/database": "workspace:*",
+    "@knowly/shared": "workspace:*",
+    "zod": "^3.24.2"
+  },
+  "devDependencies": {
+    "@knowly/config": "workspace:*",
+    "typescript": "^5.8.2"
+  }
+}
+

@@ -1,0 +1,118 @@
+import { DocumentFormat, DocumentStatus, UserRole } from '../enums';
+
+export interface ApiResponse<T> {
+  success: boolean;
+  data?: T;
+  error?: {
+    code: string;
+    message: string;
+    details?: unknown;
+  };
+  meta?: {
+    timestamp: string;
+    requestId?: string;
+  };
+}
+
+export interface PaginationParams {
+  page?: number;
+  limit?: number;
+  search?: string;
+}
+
+export interface PaginatedResult<T> {
+  items: T[];
+  total: number;
+  page: number;
+  limit: number;
+  totalPages: number;
+}
+
+export interface HealthCheckResponse {
+  status: 'ok' | 'degraded' | 'error';
+  service: string;
+  version: string;
+  timestamp: string;
+  uptimeSeconds: number;
+  details?: Record<string, unknown>;
+}
+
+export interface OrganizationDTO {
+  id: string;
+  name: string;
+  slug: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface UserDTO {
+  id: string;
+  email: string;
+  name: string;
+  role: UserRole;
+  organizationId: string;
+  createdAt: string;
+}
+
+export interface KnowledgeBaseDTO {
+  id: string;
+  name: string;
+  description?: string;
+  organizationId: string;
+  documentCount: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface DocumentMetadata {
+  pageCount?: number;
+  fileSizeBytes: number;
+  mimeType: string;
+  originalFilename: string;
+  checksum?: string;
+  customAttributes?: Record<string, string | number | boolean>;
+}
+
+export interface DocumentDTO {
+  id: string;
+  title: string;
+  knowledgeBaseId: string;
+  fileKey: string;
+  format: DocumentFormat;
+  status: DocumentStatus;
+  errorMessage?: string;
+  metadata: DocumentMetadata;
+  chunkCount: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ChunkMetadata {
+  chunkIndex: number;
+  pageNumber?: number;
+  startChar?: number;
+  endChar?: number;
+  tokenCount: number;
+  headingPath?: string[];
+}
+
+export interface DocumentChunkDTO {
+  id: string;
+  documentId: string;
+  content: string;
+  chunkIndex: number;
+  tokenCount: number;
+  pageNumber?: number;
+  metadata: ChunkMetadata;
+  createdAt: string;
+}
+
+export interface DocumentIngestionJobData {
+  documentId: string;
+  knowledgeBaseId: string;
+  organizationId: string;
+  fileKey: string;
+  format: DocumentFormat;
+  originalFilename: string;
+}
+
