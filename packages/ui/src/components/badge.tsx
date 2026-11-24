@@ -7,11 +7,11 @@ export interface BadgeProps extends React.HTMLAttributes<HTMLDivElement> {
 
 export function Badge({ className, variant = 'default', ...props }: BadgeProps) {
   const variants = {
-    default: 'bg-blue-500/15 text-blue-400 border-blue-500/30',
-    success: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30',
-    warning: 'bg-amber-500/15 text-amber-400 border-amber-500/30',
-    destructive: 'bg-rose-500/15 text-rose-400 border-rose-500/30',
-    outline: 'border-zinc-700 text-zinc-300',
+    default: 'bg-zinc-800/80 text-zinc-300 border-zinc-700/60 font-mono text-[11px]',
+    success: 'bg-emerald-950/40 text-emerald-400 border-emerald-800/50 font-mono text-[11px]',
+    warning: 'bg-amber-950/40 text-amber-400 border-amber-800/50 font-mono text-[11px]',
+    destructive: 'bg-rose-950/40 text-rose-400 border-rose-800/50 font-mono text-[11px]',
+    outline: 'bg-transparent border-zinc-800 text-zinc-400 font-mono text-[11px]',
   };
 
   return (

@@ -28,6 +28,7 @@ import {
   Bot,
   User,
   ChevronRight,
+  Database,
   ExternalLink,
 } from 'lucide-react';
 
@@ -64,7 +65,7 @@ export function RagChatSection({
       id: 'welcome',
       role: 'assistant',
       content:
-        '👋 Welcome to Knowly AI Knowledge Chat! Select a knowledge base and ask any question. Answers are strictly grounded in your indexed documents and include verifiable source citations.',
+        'Ask any question against your knowledge base. Responses are strictly grounded in your indexed documents and cite exact source evidence.',
     },
   ]);
   const [query, setQuery] = React.useState('');
@@ -137,6 +138,10 @@ export function RagChatSection({
               : msg,
           ),
         );
+        // Default highlight the first citation if none selected yet
+        if (citations.length > 0) {
+          setSelectedCitation(citations[0] ?? null);
+        }
       },
       onDone: (latencyMs: number) => {
         setIsGenerating(false);
@@ -161,7 +166,7 @@ export function RagChatSection({
             msg.id === assistantMessageId
               ? {
                   ...msg,
-                  content: `⚠️ Error during response generation: ${err}`,
+                  content: `⚠️ Error during query generation: ${err}`,
                   isStreaming: false,
                 }
               : msg,
@@ -198,7 +203,7 @@ export function RagChatSection({
                 key={i}
                 type="button"
                 onClick={() => foundCitation && setSelectedCitation(foundCitation)}
-                className="inline-flex items-center justify-center px-1.5 py-0.2 mx-0.5 text-[11px] font-semibold text-blue-400 bg-blue-950/70 hover:bg-blue-900 border border-blue-800/70 rounded transition-colors align-baseline"
+                className="inline-flex items-center justify-center px-1.5 py-0.5 mx-0.5 text-xs font-mono font-semibold text-blue-400 bg-blue-950/60 hover:bg-blue-900/80 hover:text-white border border-blue-800/60 rounded transition-all cursor-pointer align-baseline"
                 title={
                   foundCitation
                     ? `Source: ${foundCitation.documentTitle}${
@@ -220,63 +225,56 @@ export function RagChatSection({
   };
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-4 gap-6">
-      {/* Main Chat Interface (3 cols) */}
-      <Card className="lg:col-span-3 flex flex-col h-[750px] overflow-hidden border-zinc-800 bg-zinc-950/40">
-        {/* Chat Header */}
-        <CardHeader className="border-b border-zinc-800/80 bg-zinc-950/60 py-4 px-6">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div className="flex items-center gap-3">
-              <div className="p-2 rounded-xl bg-blue-950/60 border border-blue-800/50 text-blue-400">
-                <Sparkles className="h-5 w-5" />
-              </div>
-              <div>
-                <CardTitle className="text-base flex items-center gap-2">
-                  Knowly AI RAG Assistant
-                  <Badge variant="outline" className="text-[11px] text-emerald-400 border-emerald-900 bg-emerald-950/40">
-                    Live Retrieval
-                  </Badge>
-                </CardTitle>
-                <CardDescription className="text-xs">
-                  Grounded semantic retrieval via ChromaDB, pgvector & LLM
-                </CardDescription>
-              </div>
+    <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      {/* Left 2 Cols: Main Search & Conversational Interface */}
+      <Card className="lg:col-span-2 flex flex-col h-[740px] overflow-hidden border-zinc-800/80 bg-zinc-900/60 backdrop-blur-md">
+        {/* Workspace Controls Header */}
+        <div className="border-b border-zinc-800/80 bg-zinc-950/40 p-4 px-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="p-2 rounded-lg bg-zinc-800 text-zinc-300">
+              <Database className="h-4 w-4" />
             </div>
-
-            {/* Knowledge Base Selector & TopK */}
-            <div className="flex items-center gap-3">
-              <div>
+            <div>
+              <div className="flex items-center gap-2">
+                <span className="text-xs font-semibold text-white">Active Knowledge Base:</span>
                 <select
                   value={selectedKbId}
                   onChange={(e) => setSelectedKbId(e.target.value)}
-                  className="bg-zinc-900 border border-zinc-800 rounded-lg px-3 py-1.5 text-xs text-zinc-200 focus:outline-none focus:border-blue-500"
+                  className="bg-zinc-900 border border-zinc-700/80 rounded-md px-2.5 py-1 text-xs text-zinc-100 font-medium focus:outline-none focus:border-blue-500 cursor-pointer"
                 >
                   {knowledgeBases.map((kb) => (
                     <option key={kb.id} value={kb.id}>
-                      📁 {kb.name} ({kb.documentCount} docs)
+                      {kb.name} ({kb.documentCount} docs)
                     </option>
                   ))}
                 </select>
               </div>
-
-              <div className="flex items-center gap-1.5 text-xs text-zinc-400">
-                <label>Top K:</label>
-                <select
-                  value={topK}
-                  onChange={(e) => setTopK(Number(e.target.value))}
-                  className="bg-zinc-900 border border-zinc-800 rounded-lg px-2 py-1.5 text-xs text-zinc-200 focus:outline-none focus:border-blue-500"
-                >
-                  <option value={3}>3</option>
-                  <option value={5}>5</option>
-                  <option value={8}>8</option>
-                </select>
-              </div>
+              <p className="text-[11px] text-zinc-400 mt-0.5 font-mono">
+                {activeKb ? `${activeKb.documentCount} indexed document(s)` : 'No KB selected'}
+              </p>
             </div>
           </div>
-        </CardHeader>
 
-        {/* Message Thread */}
-        <CardContent className="flex-1 overflow-y-auto p-6 space-y-6">
+          <div className="flex items-center gap-3 text-xs text-zinc-400">
+            <div className="flex items-center gap-1.5">
+              <label className="text-[11px] font-mono">Chunks:</label>
+              <select
+                value={topK}
+                onChange={(e) => setTopK(Number(e.target.value))}
+                className="bg-zinc-900 border border-zinc-700/80 rounded-md px-2 py-0.5 text-xs text-zinc-200 focus:outline-none focus:border-blue-500 cursor-pointer"
+              >
+                <option value={3}>Top 3</option>
+                <option value={5}>Top 5</option>
+                <option value={8}>Top 8</option>
+              </select>
+            </div>
+            <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+            <span className="text-[11px] font-mono text-emerald-400">ChromaDB Online</span>
+          </div>
+        </div>
+
+        {/* Messages Stream Feed */}
+        <div className="flex-1 overflow-y-auto p-6 space-y-6">
           {messages.map((msg) => (
             <div
               key={msg.id}
@@ -285,16 +283,16 @@ export function RagChatSection({
               }`}
             >
               {msg.role === 'assistant' && (
-                <div className="p-2 h-8 w-8 rounded-lg bg-blue-950/70 border border-blue-800/40 text-blue-400 shrink-0 flex items-center justify-center">
-                  <Bot className="h-4 w-4" />
+                <div className="p-2 h-8 w-8 rounded-lg bg-zinc-800 border border-zinc-700/60 text-zinc-300 shrink-0 flex items-center justify-center">
+                  <Bot className="h-4 w-4 text-blue-400" />
                 </div>
               )}
 
               <div
-                className={`max-w-[82%] rounded-2xl p-4 text-sm ${
+                className={`max-w-[85%] rounded-2xl p-4 text-sm ${
                   msg.role === 'user'
-                    ? 'bg-blue-600 text-white rounded-tr-none'
-                    : 'bg-zinc-900/90 border border-zinc-800/80 text-zinc-200 rounded-tl-none space-y-3'
+                    ? 'bg-blue-600 text-white rounded-tr-none shadow-sm'
+                    : 'bg-zinc-950/70 border border-zinc-800/80 text-zinc-200 rounded-tl-none space-y-3'
                 }`}
               >
                 {/* Message Body */}
@@ -303,7 +301,7 @@ export function RagChatSection({
                 ) : (
                   <div>
                     {msg.content === '' && msg.isStreaming ? (
-                      <div className="flex items-center gap-2 text-zinc-400 text-xs">
+                      <div className="flex items-center gap-2 text-zinc-400 text-xs py-1">
                         <Sparkles className="h-4 w-4 animate-spin text-blue-400" />
                         <span>Searching ChromaDB & synthesizing answer...</span>
                       </div>
@@ -315,10 +313,10 @@ export function RagChatSection({
 
                 {/* Sources & Citations Bar */}
                 {msg.role === 'assistant' && msg.citations && msg.citations.length > 0 && (
-                  <div className="pt-2.5 mt-2 border-t border-zinc-800/80 space-y-2">
-                    <p className="text-[11px] font-semibold text-zinc-400 flex items-center gap-1.5">
+                  <div className="pt-3 mt-2 border-t border-zinc-800/80 space-y-2">
+                    <p className="text-[11px] font-semibold text-zinc-400 flex items-center gap-1.5 uppercase font-mono tracking-wider">
                       <BookOpen className="h-3.5 w-3.5 text-blue-400" />
-                      Retrieved Sources ({msg.citations.length}):
+                      Sources Cited ({msg.citations.length}):
                     </p>
                     <div className="flex flex-wrap gap-1.5">
                       {msg.citations.map((c) => (
@@ -326,12 +324,12 @@ export function RagChatSection({
                           key={c.citationId}
                           type="button"
                           onClick={() => setSelectedCitation(c)}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] bg-zinc-950/80 border border-zinc-800 hover:border-blue-500/50 hover:bg-blue-950/30 text-zinc-300 transition-colors"
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs bg-zinc-900 border border-zinc-800 hover:border-blue-500/60 hover:bg-blue-950/30 text-zinc-300 transition-colors cursor-pointer"
                         >
-                          <span className="font-semibold text-blue-400">[{c.citationId}]</span>
-                          <span className="truncate max-w-[140px]">{c.documentTitle}</span>
+                          <span className="font-mono font-semibold text-blue-400">[{c.citationId}]</span>
+                          <span className="truncate max-w-[150px]">{c.documentTitle}</span>
                           {c.pageNumber && (
-                            <span className="text-[10px] text-zinc-500">p.{c.pageNumber}</span>
+                            <span className="text-[10px] text-zinc-500 font-mono">p.{c.pageNumber}</span>
                           )}
                           <span className="text-[10px] text-emerald-400 font-mono">
                             {Math.round(c.relevanceScore * 100)}%
@@ -344,9 +342,9 @@ export function RagChatSection({
 
                 {/* Latency & Metadata */}
                 {msg.latencyMs !== undefined && (
-                  <div className="flex items-center gap-1.5 text-[10px] text-zinc-500 pt-1">
+                  <div className="flex items-center gap-1.5 text-[10px] text-zinc-500 font-mono pt-1">
                     <Clock className="h-3 w-3" />
-                    <span>Response generated in {msg.latencyMs}ms</span>
+                    <span>Response synthesized in {msg.latencyMs}ms</span>
                   </div>
                 )}
               </div>
@@ -359,20 +357,20 @@ export function RagChatSection({
             </div>
           ))}
           <div ref={messagesEndRef} />
-        </CardContent>
+        </div>
 
-        {/* Quick Prompts & Input Bar */}
-        <div className="p-4 border-t border-zinc-800 bg-zinc-950/60 space-y-3">
+        {/* Input & Quick Prompts Footer */}
+        <div className="p-4 border-t border-zinc-800/80 bg-zinc-950/60 space-y-3">
           {/* Quick Prompts */}
           <div className="flex items-center gap-2 overflow-x-auto pb-1 text-xs">
-            <span className="text-zinc-500 text-[11px] shrink-0">Try:</span>
+            <span className="text-zinc-500 text-[11px] font-mono shrink-0">Suggestions:</span>
             {QUICK_PROMPTS.map((prompt, i) => (
               <button
                 key={i}
                 type="button"
                 onClick={() => handleSend(prompt)}
                 disabled={isGenerating}
-                className="whitespace-nowrap px-2.5 py-1 rounded-lg bg-zinc-900/90 border border-zinc-800 text-zinc-400 hover:text-zinc-200 hover:border-zinc-700 transition-colors shrink-0 disabled:opacity-50"
+                className="whitespace-nowrap px-2.5 py-1 rounded-lg bg-zinc-900 border border-zinc-800 text-zinc-300 hover:text-white hover:border-zinc-700 transition-colors shrink-0 disabled:opacity-50 cursor-pointer text-xs"
               >
                 {prompt}
               </button>
@@ -393,11 +391,11 @@ export function RagChatSection({
               onChange={(e) => setQuery(e.target.value)}
               placeholder={
                 activeKb
-                  ? `Ask anything about "${activeKb.name}"...`
-                  : 'Select a knowledge base to ask questions...'
+                  ? `Ask a question about "${activeKb.name}"...`
+                  : 'Select a knowledge base to search...'
               }
               disabled={isGenerating || !selectedKbId}
-              className="flex-1 bg-zinc-900 border border-zinc-800 rounded-xl px-4 py-2.5 text-sm text-white placeholder-zinc-500 focus:outline-none focus:border-blue-500 disabled:opacity-50"
+              className="flex-1 bg-zinc-900/90 border border-zinc-800 rounded-xl px-4 py-2.5 text-sm text-white placeholder-zinc-500 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-all disabled:opacity-50"
             />
             <Button
               type="submit"
@@ -405,53 +403,47 @@ export function RagChatSection({
               disabled={!query.trim() || isGenerating || !selectedKbId}
               isLoading={isGenerating}
             >
-              <Send className="h-4 w-4 mr-1" /> Send
+              <Send className="h-4 w-4 mr-1.5" /> Ask
             </Button>
           </form>
         </div>
       </Card>
 
-      {/* Right: Source Citation Inspector (1 col) */}
-      <Card className="h-[750px] overflow-hidden flex flex-col border-zinc-800 bg-zinc-950/40">
-        <CardHeader className="border-b border-zinc-800/80 py-4 px-5 bg-zinc-950/60">
-          <CardTitle className="text-sm flex items-center justify-between">
-            <span className="flex items-center gap-2">
-              <BookOpen className="h-4 w-4 text-blue-400" /> Source Citation
-            </span>
-            {selectedCitation && (
-              <button
-                type="button"
-                onClick={() => setSelectedCitation(null)}
-                className="p-1 rounded text-zinc-400 hover:text-white transition-colors"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            )}
-          </CardTitle>
-          <CardDescription className="text-xs">
-            {selectedCitation
-              ? `Source [${selectedCitation.citationId}] Details`
-              : 'Click any citation badge [1] to view evidence'}
-          </CardDescription>
-        </CardHeader>
+      {/* Right 1 Col: Verified Source Citation Inspector */}
+      <Card className="h-[740px] overflow-hidden flex flex-col border-zinc-800/80 bg-zinc-900/60 backdrop-blur-md">
+        <div className="border-b border-zinc-800/80 bg-zinc-950/40 p-4 px-5 flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <BookOpen className="h-4 w-4 text-blue-400" />
+            <h3 className="text-sm font-semibold text-white">Source Inspector</h3>
+          </div>
+          {selectedCitation && (
+            <button
+              type="button"
+              onClick={() => setSelectedCitation(null)}
+              className="p-1 rounded text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors cursor-pointer"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          )}
+        </div>
 
-        <CardContent className="flex-1 overflow-y-auto p-5 space-y-4">
+        <div className="flex-1 overflow-y-auto p-5 space-y-4">
           {!selectedCitation ? (
             <div className="py-24 text-center space-y-3">
               <Layers className="h-10 w-10 text-zinc-700 mx-auto" />
               <p className="text-sm font-medium text-zinc-300">No Citation Selected</p>
-              <p className="text-xs text-zinc-500 max-w-xs mx-auto">
-                Ask a question, then click any inline badge like{' '}
-                <span className="text-blue-400 font-mono font-semibold">[1]</span> or source pill to inspect the exact document excerpt and relevance score.
+              <p className="text-xs text-zinc-500 max-w-xs mx-auto leading-relaxed">
+                Click any citation badge like{' '}
+                <span className="text-blue-400 font-mono font-semibold">[1]</span> in the answer to inspect its verified excerpt and relevance score.
               </p>
             </div>
           ) : (
             <div className="space-y-4 animate-in fade-in duration-150">
-              {/* Badge & Title */}
-              <div className="p-3.5 rounded-xl bg-zinc-900 border border-zinc-800 space-y-2">
+              {/* Document Header Card */}
+              <div className="p-4 rounded-xl bg-zinc-950/80 border border-zinc-800 space-y-2">
                 <div className="flex items-center justify-between">
                   <Badge variant="default" className="text-xs font-semibold">
-                    Citation #{selectedCitation.citationId}
+                    Citation [{selectedCitation.citationId}]
                   </Badge>
                   <span className="text-xs font-semibold text-emerald-400 font-mono">
                     {Math.round(selectedCitation.relevanceScore * 100)}% Match
@@ -460,39 +452,38 @@ export function RagChatSection({
                 <h4 className="text-sm font-semibold text-white leading-snug">
                   {selectedCitation.documentTitle}
                 </h4>
-                <div className="flex items-center gap-2 text-[11px] text-zinc-400">
+                <div className="flex items-center gap-2 text-[11px] text-zinc-400 font-mono">
                   {selectedCitation.pageNumber && (
                     <span>Page {selectedCitation.pageNumber}</span>
                   )}
                   <span>•</span>
-                  <span className="truncate">Doc ID: {selectedCitation.documentId.slice(0, 8)}...</span>
+                  <span>Doc ID: {selectedCitation.documentId.slice(0, 8)}...</span>
                 </div>
               </div>
 
-              {/* Excerpt */}
+              {/* Verbatim Excerpt */}
               <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-zinc-400 uppercase tracking-wider">
-                  Attributed Excerpt
+                <label className="text-[11px] font-semibold text-zinc-400 uppercase tracking-wider font-mono">
+                  Verified Chunk Excerpt
                 </label>
-                <div className="p-3.5 rounded-xl bg-zinc-900/90 border border-zinc-800 text-xs text-zinc-300 font-mono leading-relaxed whitespace-pre-wrap max-h-80 overflow-y-auto">
+                <div className="p-4 rounded-xl bg-zinc-950 border border-zinc-800/80 text-xs text-zinc-300 font-mono leading-relaxed whitespace-pre-wrap max-h-80 overflow-y-auto">
                   {selectedCitation.contentExcerpt}
                 </div>
               </div>
 
-              {/* Verification Info */}
-              <div className="p-3 rounded-lg bg-blue-950/30 border border-blue-900/40 text-xs text-blue-300 space-y-1">
+              {/* Retrieval Proof Banner */}
+              <div className="p-3.5 rounded-lg bg-blue-950/30 border border-blue-900/40 text-xs text-blue-300 space-y-1">
                 <p className="font-semibold flex items-center gap-1.5">
-                  <CheckCircle2 className="h-3.5 w-3.5 text-blue-400" /> Grounded in ChromaDB
+                  <CheckCircle2 className="h-3.5 w-3.5 text-blue-400" /> Grounded Evidence
                 </p>
-                <p className="text-[11px] text-zinc-400">
-                  This chunk was retrieved using vector similarity search against collection <code className="text-blue-300">kb_{selectedKbId.slice(0, 8)}</code>.
+                <p className="text-[11px] text-zinc-400 leading-normal">
+                  Retrieved via cosine similarity search from collection <code className="text-blue-300">kb_{selectedKbId.slice(0, 8)}</code>.
                 </p>
               </div>
             </div>
           )}
-        </CardContent>
+        </div>
       </Card>
     </div>
   );
 }
-
