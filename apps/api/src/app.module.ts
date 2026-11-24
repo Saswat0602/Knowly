@@ -1,6 +1,8 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { PrismaModule } from './modules/prisma/prisma.module';
+import { StorageModule } from './modules/storage/storage.module';
+import { DocumentModule } from './modules/document/document.module';
 import { HealthModule } from './modules/health/health.module';
 import { KnowledgeBaseModule } from './modules/knowledge-base/knowledge-base.module';
 import { QueueModule } from './modules/queue/queue.module';
@@ -12,9 +14,11 @@ import { QueueModule } from './modules/queue/queue.module';
       envFilePath: ['.env', '../../.env'],
     }),
     PrismaModule,
+    StorageModule,
     QueueModule,
     HealthModule,
     KnowledgeBaseModule,
+    DocumentModule,
   ],
 })
 export class AppModule {}

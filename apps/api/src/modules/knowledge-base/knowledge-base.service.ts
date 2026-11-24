@@ -6,9 +6,27 @@ import { CreateKnowledgeBaseInput, KnowledgeBaseDTO } from '@knowly/shared';
 export class KnowledgeBaseService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async list(organizationId: string): Promise<KnowledgeBaseDTO[]> {
+  async ensureOrganization(organizationId?: string): Promise<string> {
+    const orgId = organizationId || '00000000-0000-0000-0000-000000000001';
+    const existing = await this.prisma.organization.findUnique({
+      where: { id: orgId },
+    });
+    if (!existing) {
+      await this.prisma.organization.create({
+        data: {
+          id: orgId,
+          name: 'Default Workspace',
+          slug: `workspace-${orgId.slice(0, 8)}`,
+        },
+      });
+    }
+    return orgId;
+  }
+
+  async list(organizationId?: string): Promise<KnowledgeBaseDTO[]> {
+    const orgId = await this.ensureOrganization(organizationId);
     const kbs = await this.prisma.knowledgeBase.findMany({
-      where: { organizationId },
+      where: { organizationId: orgId },
       include: {
         _count: {
           select: { documents: true },
@@ -53,12 +71,13 @@ export class KnowledgeBaseService {
     };
   }
 
-  async create(data: CreateKnowledgeBaseInput, organizationId: string): Promise<KnowledgeBaseDTO> {
+  async create(data: CreateKnowledgeBaseInput, organizationId?: string): Promise<KnowledgeBaseDTO> {
+    const orgId = await this.ensureOrganization(organizationId);
     const created = await this.prisma.knowledgeBase.create({
       data: {
         name: data.name,
         description: data.description,
-        organizationId,
+        organizationId: orgId,
       },
     });
 

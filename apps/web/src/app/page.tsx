@@ -1,17 +1,21 @@
-import { fetchApiHealth } from '@/lib/api-client';
+import { fetchApiHealth, fetchKnowledgeBases } from '@/lib/api-client';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent, Badge, StatusIndicator } from '@knowly/ui';
+import { KnowledgeBaseManager } from '@/components/knowledge-base-section';
 
 export default async function HomePage() {
-  const apiHealth = await fetchApiHealth();
+  const [apiHealth, kbs] = await Promise.all([
+    fetchApiHealth(),
+    fetchKnowledgeBases(),
+  ]);
 
   return (
-    <main className="min-h-screen px-6 py-10 max-w-7xl mx-auto space-y-10">
+    <main className="min-h-screen px-6 py-10 max-w-7xl mx-auto space-y-12">
       {/* Top Header */}
       <header className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 pb-6 border-b border-zinc-800">
         <div>
           <div className="flex items-center gap-3">
             <h1 className="text-3xl font-bold tracking-tight text-white">Knowly</h1>
-            <Badge variant="default">Milestone 1 Architecture</Badge>
+            <Badge variant="default">Milestone 2 Ingestion Ready</Badge>
           </div>
           <p className="text-sm text-zinc-400 mt-1">
             Enterprise Multi-Tenant AI Knowledge Platform & Autonomous RAG Engine
@@ -33,6 +37,23 @@ export default async function HomePage() {
           </div>
         </div>
       </header>
+
+      {/* Interactive Step 3 & 4: Knowledge Bases & Document Ingestion */}
+      <section className="space-y-4">
+        <div className="flex items-center justify-between">
+          <div>
+            <h2 className="text-xl font-semibold tracking-tight text-white">
+              Document Ingestion & Knowledge Bases (Step 3 & 4)
+            </h2>
+            <p className="text-xs text-zinc-400 mt-0.5">
+              Create knowledge bases, upload PDF/DOCX/TXT files, and verify storage in local disk (<code className="text-zinc-300">data/uploads</code>).
+            </p>
+          </div>
+          <Badge variant="success">Local Disk Storage Active</Badge>
+        </div>
+
+        <KnowledgeBaseManager initialKbs={kbs} />
+      </section>
 
       {/* Monorepo Architecture Overview Cards */}
       <section className="space-y-4">

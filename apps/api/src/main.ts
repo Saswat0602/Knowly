@@ -36,6 +36,7 @@ async function bootstrap() {
     .setVersion('1.0')
     .addTag('Health')
     .addTag('Knowledge Bases')
+    .addTag('Documents')
     .build();
   const document = SwaggerModule.createDocument(app, config);
   SwaggerModule.setup('docs', app, document);
