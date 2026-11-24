@@ -8,7 +8,9 @@ import {
 } from '@knowly/rag';
 import {
   OpenAIProvider,
+  OpenRouterProvider,
   MockAIProvider,
+  createDynamicLLMProvider,
   ILLMProvider,
   ChatMessage,
 } from '@knowly/ai-core';
@@ -16,6 +18,7 @@ import {
   RagQueryResponseDTO,
   RagCitationDTO,
   RagStreamEvent,
+  UserLLMConfigDTO,
 } from '@knowly/shared';
 import { RagQueryDto } from './rag.dto';
 
@@ -43,27 +46,55 @@ export class RagService {
   private readonly contextBuilder = new ContextBuilder();
   private readonly pythonRagUrl = process.env.RAG_SERVICE_URL || 'http://localhost:8001/api/v1';
 
-  private isRealOpenAIKey(key?: string): boolean {
+  private isValidApiKey(key?: string): boolean {
     if (!key) return false;
     const clean = key.trim();
-    if (!clean || clean.includes('placeholder') || clean.includes('your_openai') || !clean.startsWith('sk-')) {
+    if (!clean || clean.includes('placeholder') || clean.includes('your_') || clean.length < 10) {
       return false;
     }
     return true;
   }
 
   constructor(private readonly prisma: PrismaService) {
+    const openRouterApiKey = process.env.OPENROUTER_API_KEY;
     const openAiApiKey = process.env.OPENAI_API_KEY;
-    if (this.isRealOpenAIKey(openAiApiKey)) {
-      this.logger.log('🔑 Valid OpenAI API key format detected. Initializing OpenAIProvider (gpt-4o-mini).');
+
+    if (this.isValidApiKey(openRouterApiKey)) {
+      const model = process.env.OPENROUTER_MODEL || 'meta-llama/llama-3.3-70b-instruct';
+      this.logger.log(`🌐 OpenRouter API key detected. Initializing OpenRouterProvider with model: ${model}`);
+      this.llmProvider = new OpenRouterProvider({
+        apiKey: openRouterApiKey,
+        model,
+      });
+    } else if (this.isValidApiKey(openAiApiKey)) {
+      this.logger.log('🔑 OpenAI API key detected. Initializing OpenAIProvider (gpt-4o-mini).');
       this.llmProvider = new OpenAIProvider({
         apiKey: openAiApiKey,
-        chatModel: 'gpt-4o-mini',
+        chatModel: process.env.OPENAI_CHAT_MODEL || 'gpt-4o-mini',
       });
     } else {
-      this.logger.log('⚡ Using zero-cost MockAIProvider for local development (no valid sk-* key found in .env).');
+      this.logger.log('⚡ Using zero-cost MockAIProvider for local development (no live API key found in .env).');
       this.llmProvider = new MockAIProvider();
     }
+  }
+
+  /**
+   * Resolves the LLM provider to use for a request.
+   * Prioritizes user credentials configured dynamically in the UI.
+   */
+  private resolveLLMProvider(customConfig?: UserLLMConfigDTO): ILLMProvider {
+    if (customConfig && customConfig.provider && this.isValidApiKey(customConfig.apiKey)) {
+      this.logger.log(
+        `⚡ Using UI-configured LLM provider: ${customConfig.provider} (model: ${customConfig.model || 'default'})`,
+      );
+      return createDynamicLLMProvider({
+        provider: customConfig.provider,
+        apiKey: customConfig.apiKey,
+        model: customConfig.model,
+        baseURL: customConfig.baseURL,
+      });
+    }
+    return this.llmProvider;
   }
 
   /**
@@ -193,9 +224,10 @@ export class RagService {
     // 3. Execute LLM completion with fallback
     let completionContent = '';
     let usage = { promptTokens: 0, completionTokens: 0, totalTokens: 0 };
+    const provider = this.resolveLLMProvider(dto.llmConfig);
 
     try {
-      const completion = await this.llmProvider.chatCompletion(messages, {
+      const completion = await provider.chatCompletion(messages, {
         temperature: 0.2,
         maxTokens: 1000,
       });
@@ -250,9 +282,10 @@ export class RagService {
       { role: 'system', content: RAG_SYSTEM_PROMPT },
       { role: 'user', content: formatRagUserMessage(dto.query, contextText) },
     ];
+    const provider = this.resolveLLMProvider(dto.llmConfig);
 
     try {
-      for await (const token of this.llmProvider.streamChatCompletion(messages, {
+      for await (const token of provider.streamChatCompletion(messages, {
         temperature: 0.2,
         maxTokens: 1000,
       })) {

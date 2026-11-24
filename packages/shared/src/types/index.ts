@@ -125,6 +125,15 @@ export interface RagCitationDTO {
   relevanceScore: number;
 }
 
+export type LLMProviderType = 'openrouter' | 'groq' | 'gemini' | 'openai' | 'custom' | 'mock';
+
+export interface UserLLMConfigDTO {
+  provider: LLMProviderType;
+  apiKey?: string;
+  model?: string;
+  baseURL?: string;
+}
+
 export interface RagQueryRequestDTO {
   knowledgeBaseId: string;
   query: string;
@@ -132,6 +141,7 @@ export interface RagQueryRequestDTO {
   minScore?: number;
   stream?: boolean;
   documentIds?: string[];
+  llmConfig?: UserLLMConfigDTO;
 }
 
 export interface RagQueryResponseDTO {

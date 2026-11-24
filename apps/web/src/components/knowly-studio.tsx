@@ -8,6 +8,7 @@ import {
   RagCitationDTO,
   RagQueryRequestDTO,
   DocumentStatus,
+  UserLLMConfigDTO,
 } from '@knowly/shared';
 import {
   createKnowledgeBase,
@@ -55,6 +56,11 @@ import {
   SidebarOpen,
   ArrowRight,
   ExternalLink,
+  Sliders,
+  Key,
+  Eye,
+  EyeOff,
+  Settings,
 } from 'lucide-react';
 
 interface ChatMessage {
@@ -70,6 +76,81 @@ interface KnowlyStudioProps {
   initialKbs: KnowledgeBaseDTO[];
   apiOnline?: boolean;
 }
+
+const PROVIDER_OPTIONS: {
+  id: 'openrouter' | 'groq' | 'gemini' | 'openai' | 'custom' | 'mock';
+  name: string;
+  badge: string;
+  placeholder: string;
+  models: { id: string; name: string }[];
+}[] = [
+  {
+    id: 'groq',
+    name: 'Groq',
+    badge: 'Ultra-Fast LPU',
+    placeholder: 'gsk_... (Get free key from console.groq.com)',
+    models: [
+      { id: 'llama-3.3-70b-versatile', name: 'Llama 3.3 70B Versatile (Fastest)' },
+      { id: 'llama-3.1-8b-instant', name: 'Llama 3.1 8B Instant' },
+      { id: 'deepseek-r1-distill-llama-70b', name: 'DeepSeek R1 Distill Llama 70B' },
+      { id: 'mixtral-8x7b-32768', name: 'Mixtral 8x7B (32k Context)' },
+    ],
+  },
+  {
+    id: 'gemini',
+    name: 'Google Gemini',
+    badge: 'Google AI Studio',
+    placeholder: 'AIzaSy... (Get free key from aistudio.google.com)',
+    models: [
+      { id: 'gemini-2.0-flash', name: 'Gemini 2.0 Flash (Recommended)' },
+      { id: 'gemini-1.5-flash', name: 'Gemini 1.5 Flash' },
+      { id: 'gemini-1.5-pro', name: 'Gemini 1.5 Pro' },
+    ],
+  },
+  {
+    id: 'openrouter',
+    name: 'OpenRouter',
+    badge: '200+ Models',
+    placeholder: 'sk-or-v1-... (Get key from openrouter.ai/keys)',
+    models: [
+      { id: 'meta-llama/llama-3.3-70b-instruct', name: 'Llama 3.3 70B Instruct' },
+      { id: 'google/gemini-2.0-flash-001', name: 'Gemini 2.0 Flash' },
+      { id: 'deepseek/deepseek-chat', name: 'DeepSeek V3' },
+      { id: 'anthropic/claude-3.5-sonnet', name: 'Claude 3.5 Sonnet' },
+      { id: 'openai/gpt-4o-mini', name: 'GPT-4o Mini' },
+    ],
+  },
+  {
+    id: 'openai',
+    name: 'OpenAI',
+    badge: 'Official API',
+    placeholder: 'sk-proj-... (Get key from platform.openai.com)',
+    models: [
+      { id: 'gpt-4o-mini', name: 'GPT-4o Mini (Cost Effective)' },
+      { id: 'gpt-4o', name: 'GPT-4o Flagship' },
+    ],
+  },
+  {
+    id: 'custom',
+    name: 'Custom / Local',
+    badge: 'Ollama / vLLM',
+    placeholder: 'Bearer token (optional for Ollama)',
+    models: [
+      { id: 'llama3.2', name: 'Ollama: llama3.2' },
+      { id: 'mistral', name: 'Ollama: mistral' },
+      { id: 'custom', name: 'Custom Model ID' },
+    ],
+  },
+  {
+    id: 'mock',
+    name: 'Offline Mock',
+    badge: 'Zero-Cost Local',
+    placeholder: 'No key needed',
+    models: [
+      { id: 'mock', name: 'Deterministic Local Synthesizer' },
+    ],
+  },
+];
 
 const QUICK_PROMPTS = [
   'What database and vector store does Knowly use?',
@@ -113,6 +194,69 @@ export function KnowlyStudio({ initialKbs, apiOnline = true }: KnowlyStudioProps
   const [showInspector, setShowInspector] = React.useState(true);
   const [activeCitation, setActiveCitation] = React.useState<RagCitationDTO | null>(null);
   const [copiedText, setCopiedText] = React.useState<string | null>(null);
+
+  // AI Provider & Key Settings State (Client-Side persisted in localStorage)
+  const [showSettingsModal, setShowSettingsModal] = React.useState(false);
+  const [showApiKey, setShowApiKey] = React.useState(false);
+  const [llmConfig, setLlmConfig] = React.useState<UserLLMConfigDTO>({
+    provider: 'groq',
+    apiKey: '',
+    model: 'llama-3.3-70b-versatile',
+  });
+  const [settingsSavedToast, setSettingsSavedToast] = React.useState<string | null>(null);
+
+  // Load saved LLM config on mount
+  React.useEffect(() => {
+    try {
+      const saved = localStorage.getItem('knowly_user_llm_config');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (parsed && parsed.provider) {
+          setLlmConfig(parsed);
+        }
+      }
+    } catch {
+      // Ignore localStorage errors
+    }
+  }, []);
+
+  const handleSelectProvider = (newProvider: UserLLMConfigDTO['provider']) => {
+    const providerDef = PROVIDER_OPTIONS.find((p) => p.id === newProvider);
+    setLlmConfig((prev) => ({
+      ...prev,
+      provider: newProvider,
+      model: providerDef?.models[0]?.id || '',
+    }));
+  };
+
+  const handleResetLlmConfig = () => {
+    const defaultConfig: UserLLMConfigDTO = {
+      provider: 'mock',
+      apiKey: '',
+      model: 'mock',
+    };
+    setLlmConfig(defaultConfig);
+    try {
+      localStorage.removeItem('knowly_user_llm_config');
+      setSettingsSavedToast('Reset to Local Mock Synthesizer');
+      setTimeout(() => setSettingsSavedToast(null), 3000);
+      setShowSettingsModal(false);
+    } catch {
+      // Ignore
+    }
+  };
+
+  const handleSaveLlmConfig = (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      localStorage.setItem('knowly_user_llm_config', JSON.stringify(llmConfig));
+      setSettingsSavedToast(`Saved: ${llmConfig.provider.toUpperCase()} (${llmConfig.model || 'default'})`);
+      setTimeout(() => setSettingsSavedToast(null), 3000);
+      setShowSettingsModal(false);
+    } catch {
+      setSettingsSavedToast('Failed to save settings');
+    }
+  };
 
   const messagesEndRef = React.useRef<HTMLDivElement | null>(null);
   const textareaRef = React.useRef<HTMLTextAreaElement | null>(null);
@@ -262,6 +406,10 @@ export function KnowlyStudio({ initialKbs, apiOnline = true }: KnowlyStudioProps
       query: q,
       topK,
       stream: true,
+      llmConfig:
+        Boolean(llmConfig.apiKey && llmConfig.apiKey.trim()) || llmConfig.provider === 'mock'
+          ? llmConfig
+          : undefined,
     };
 
     await streamRag(req, {
@@ -479,8 +627,32 @@ export function KnowlyStudio({ initialKbs, apiOnline = true }: KnowlyStudioProps
           <span className="text-emerald-400 font-sans font-medium">Ready</span>
         </div>
 
-        {/* Right: Inspector Toggle */}
+        {/* Right: Actions (Model Config & Inspector Toggle) */}
         <div className="flex items-center gap-2">
+          {/* AI Model & Key Configuration Trigger */}
+          <button
+            type="button"
+            onClick={() => setShowSettingsModal(true)}
+            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-md bg-zinc-900 border border-zinc-800 text-xs text-zinc-300 hover:text-white hover:border-zinc-700 transition-all cursor-pointer font-medium"
+            title="Configure AI Provider & API Key"
+          >
+            <Sliders className="h-3.5 w-3.5 text-zinc-400" />
+            <span className="capitalize">{PROVIDER_OPTIONS.find((p) => p.id === llmConfig.provider)?.name || llmConfig.provider}</span>
+            {llmConfig.apiKey && llmConfig.apiKey.trim() ? (
+              <span className="text-[10px] text-emerald-400 font-mono px-1.5 py-0.2 rounded bg-emerald-500/10 border border-emerald-500/20">
+                Key Active
+              </span>
+            ) : llmConfig.provider === 'mock' ? (
+              <span className="text-[10px] text-zinc-500 font-mono px-1 rounded bg-zinc-800">
+                Local Mock
+              </span>
+            ) : (
+              <span className="text-[10px] text-amber-400/90 font-mono px-1 rounded bg-amber-500/10 border border-amber-500/20">
+                Needs Key
+              </span>
+            )}
+          </button>
+
           <Button
             variant="ghost"
             size="sm"
@@ -1079,6 +1251,222 @@ export function KnowlyStudio({ initialKbs, apiOnline = true }: KnowlyStudioProps
           </div>
         )}
       </div>
+
+      {/* Toast Notification */}
+      {settingsSavedToast && (
+        <div className="fixed bottom-6 right-6 z-50 flex items-center gap-2 px-4 py-2.5 rounded-lg bg-zinc-900 border border-zinc-700 text-xs text-white shadow-xl">
+          <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0" />
+          <span>{settingsSavedToast}</span>
+        </div>
+      )}
+
+      {/* AI Settings Modal */}
+      {showSettingsModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-xs">
+          <div className="w-full max-w-lg rounded-xl bg-[#0F1117] border border-zinc-800 shadow-2xl overflow-hidden flex flex-col">
+            {/* Modal Header */}
+            <div className="p-4 border-b border-zinc-800 flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <div className="h-8 w-8 rounded-lg bg-zinc-800 border border-zinc-700 flex items-center justify-center text-zinc-300">
+                  <Sliders className="h-4 w-4" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-semibold text-white">AI Provider & Model Settings</h3>
+                  <p className="text-[11px] text-zinc-400">Configure provider keys directly in your browser. Stored only in localStorage.</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowSettingsModal(false)}
+                className="h-7 w-7 rounded-md hover:bg-zinc-800 text-zinc-400 hover:text-white flex items-center justify-center cursor-pointer transition-colors"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            {/* Modal Form */}
+            <form onSubmit={handleSaveLlmConfig} className="p-5 space-y-4">
+              {/* Provider Selector Tabs */}
+              <div>
+                <label className="block text-xs font-medium text-zinc-300 mb-2">
+                  Select Provider
+                </label>
+                <div className="grid grid-cols-3 gap-2">
+                  {PROVIDER_OPTIONS.map((provider) => {
+                    const isSelected = llmConfig.provider === provider.id;
+                    return (
+                      <button
+                        key={provider.id}
+                        type="button"
+                        onClick={() => handleSelectProvider(provider.id)}
+                        className={`p-2.5 rounded-lg border text-left transition-all cursor-pointer flex flex-col justify-between ${
+                          isSelected
+                            ? 'bg-zinc-800/90 border-zinc-600 text-white shadow-xs'
+                            : 'bg-zinc-900/40 border-zinc-800/80 text-zinc-400 hover:text-zinc-200 hover:border-zinc-700'
+                        }`}
+                      >
+                        <span className="text-xs font-semibold">{provider.name}</span>
+                        <span className="text-[9px] font-mono text-zinc-400 mt-1">{provider.badge}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* API Key Input (Hidden for Mock) */}
+              {llmConfig.provider !== 'mock' && (
+                <div>
+                  <div className="flex items-center justify-between mb-1.5">
+                    <label className="text-xs font-medium text-zinc-300 flex items-center gap-1.5">
+                      <Key className="h-3.5 w-3.5 text-zinc-400" />
+                      <span>{PROVIDER_OPTIONS.find((p) => p.id === llmConfig.provider)?.name} API Key</span>
+                    </label>
+                    {llmConfig.provider === 'groq' && (
+                      <a
+                        href="https://console.groq.com/keys"
+                        target="_blank"
+                        rel="noreferrer"
+                        className="text-[10px] text-zinc-400 hover:text-white flex items-center gap-1 transition-colors"
+                      >
+                        <span>Get Free Groq Key</span>
+                        <ExternalLink className="h-2.5 w-2.5" />
+                      </a>
+                    )}
+                    {llmConfig.provider === 'gemini' && (
+                      <a
+                        href="https://aistudio.google.com/app/apikey"
+                        target="_blank"
+                        rel="noreferrer"
+                        className="text-[10px] text-zinc-400 hover:text-white flex items-center gap-1 transition-colors"
+                      >
+                        <span>Get Free Gemini Key</span>
+                        <ExternalLink className="h-2.5 w-2.5" />
+                      </a>
+                    )}
+                    {llmConfig.provider === 'openrouter' && (
+                      <a
+                        href="https://openrouter.ai/keys"
+                        target="_blank"
+                        rel="noreferrer"
+                        className="text-[10px] text-zinc-400 hover:text-white flex items-center gap-1 transition-colors"
+                      >
+                        <span>Get OpenRouter Key</span>
+                        <ExternalLink className="h-2.5 w-2.5" />
+                      </a>
+                    )}
+                  </div>
+                  <div className="relative">
+                    <input
+                      type={showApiKey ? 'text' : 'password'}
+                      value={llmConfig.apiKey || ''}
+                      onChange={(e) => setLlmConfig({ ...llmConfig, apiKey: e.target.value })}
+                      placeholder={PROVIDER_OPTIONS.find((p) => p.id === llmConfig.provider)?.placeholder || 'Enter API key...'}
+                      className="w-full h-9 pl-3 pr-9 rounded-lg bg-zinc-950 border border-zinc-800 text-xs text-white placeholder:text-zinc-600 focus:outline-hidden focus:border-zinc-600 font-mono"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowApiKey(!showApiKey)}
+                      className="absolute right-2 top-1/2 -translate-y-1/2 text-zinc-500 hover:text-zinc-300 cursor-pointer"
+                    >
+                      {showApiKey ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* Model Selection */}
+              <div>
+                <label className="block text-xs font-medium text-zinc-300 mb-1.5">
+                  Model Preset or Custom ID
+                </label>
+                <div className="space-y-2">
+                  <select
+                    value={llmConfig.model || ''}
+                    onChange={(e) => setLlmConfig({ ...llmConfig, model: e.target.value })}
+                    className="w-full h-9 px-3 rounded-lg bg-zinc-950 border border-zinc-800 text-xs text-zinc-200 focus:outline-hidden focus:border-zinc-600 cursor-pointer"
+                  >
+                    {PROVIDER_OPTIONS.find((p) => p.id === llmConfig.provider)?.models.map((m) => (
+                      <option key={m.id} value={m.id} className="bg-zinc-900 text-white">
+                        {m.name} ({m.id})
+                      </option>
+                    ))}
+                    <option value="custom" className="bg-zinc-900 text-white">
+                      Custom Model ID (type below)...
+                    </option>
+                  </select>
+
+                  {/* If custom is selected or model isn't in presets */}
+                  {(!PROVIDER_OPTIONS.find((p) => p.id === llmConfig.provider)?.models.some((m) => m.id === llmConfig.model) ||
+                    llmConfig.model === 'custom') && (
+                    <input
+                      type="text"
+                      value={llmConfig.model === 'custom' ? '' : llmConfig.model || ''}
+                      onChange={(e) => setLlmConfig({ ...llmConfig, model: e.target.value })}
+                      placeholder="e.g. meta-llama/llama-3.1-70b-instruct"
+                      className="w-full h-8 px-3 rounded-md bg-zinc-950 border border-zinc-800 text-xs text-white placeholder:text-zinc-600 font-mono focus:outline-hidden focus:border-zinc-600"
+                    />
+                  )}
+                </div>
+              </div>
+
+              {/* Base URL (Optional / Custom) */}
+              {(llmConfig.provider === 'custom' || llmConfig.baseURL) && (
+                <div>
+                  <label className="block text-xs font-medium text-zinc-300 mb-1.5">
+                    Custom Base URL (e.g., Ollama / vLLM / LocalAI)
+                  </label>
+                  <input
+                    type="text"
+                    value={llmConfig.baseURL || ''}
+                    onChange={(e) => setLlmConfig({ ...llmConfig, baseURL: e.target.value })}
+                    placeholder="http://localhost:11434/v1"
+                    className="w-full h-9 px-3 rounded-lg bg-zinc-950 border border-zinc-800 text-xs text-white placeholder:text-zinc-600 font-mono focus:outline-hidden focus:border-zinc-600"
+                  />
+                </div>
+              )}
+
+              {/* Security Callout */}
+              <div className="p-3 rounded-lg bg-zinc-900/50 border border-zinc-800/80 text-[11px] text-zinc-400 space-y-1">
+                <div className="font-semibold text-zinc-300 flex items-center gap-1.5">
+                  <span className="text-emerald-400">●</span> Client-Side Key Storage
+                </div>
+                <p className="text-[10px] text-zinc-500 leading-normal">
+                  Your keys are stored only in your browser&apos;s localStorage and sent only with your active query stream. They are never written to any database.
+                </p>
+              </div>
+
+              {/* Modal Actions */}
+              <div className="pt-2 flex items-center justify-between border-t border-zinc-800">
+                <button
+                  type="button"
+                  onClick={handleResetLlmConfig}
+                  className="text-xs text-zinc-500 hover:text-zinc-300 cursor-pointer"
+                >
+                  Reset to Default
+                </button>
+                <div className="flex items-center gap-2">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => setShowSettingsModal(false)}
+                    className="text-xs text-zinc-400 hover:text-white border border-zinc-800 cursor-pointer"
+                  >
+                    Cancel
+                  </Button>
+                  <Button
+                    type="submit"
+                    size="sm"
+                    className="text-xs bg-zinc-100 text-zinc-950 hover:bg-white font-medium cursor-pointer shadow-xs"
+                  >
+                    Save & Apply
+                  </Button>
+                </div>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

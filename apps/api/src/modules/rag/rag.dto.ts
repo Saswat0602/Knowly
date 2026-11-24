@@ -9,8 +9,46 @@ import {
   Min,
   Max,
   MinLength,
+  ValidateNested,
+  IsIn,
 } from 'class-validator';
 import { Type } from 'class-transformer';
+import { LLMProviderType, UserLLMConfigDTO } from '@knowly/shared';
+
+export class UserLLMConfigDto implements UserLLMConfigDTO {
+  @ApiPropertyOptional({
+    description: 'LLM Provider name',
+    enum: ['openrouter', 'groq', 'gemini', 'openai', 'custom', 'mock'],
+    example: 'groq',
+  })
+  @IsOptional()
+  @IsIn(['openrouter', 'groq', 'gemini', 'openai', 'custom', 'mock'])
+  provider!: LLMProviderType;
+
+  @ApiPropertyOptional({
+    description: 'User provided API key for the selected provider',
+    example: 'gsk_...',
+  })
+  @IsOptional()
+  @IsString()
+  apiKey?: string;
+
+  @ApiPropertyOptional({
+    description: 'Model identifier (e.g. llama-3.3-70b-versatile, gemini-2.0-flash)',
+    example: 'llama-3.3-70b-versatile',
+  })
+  @IsOptional()
+  @IsString()
+  model?: string;
+
+  @ApiPropertyOptional({
+    description: 'Custom base URL for local/custom LLM server',
+    example: 'http://localhost:11434/v1',
+  })
+  @IsOptional()
+  @IsString()
+  baseURL?: string;
+}
 
 export class RagQueryDto {
   @ApiProperty({
@@ -62,5 +100,14 @@ export class RagQueryDto {
   @Type(() => Boolean)
   @IsBoolean()
   stream?: boolean = false;
+
+  @ApiPropertyOptional({
+    description: 'Dynamic user-configured LLM provider and credentials from UI',
+    type: () => UserLLMConfigDto,
+  })
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => UserLLMConfigDto)
+  llmConfig?: UserLLMConfigDto;
 }
 
