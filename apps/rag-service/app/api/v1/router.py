@@ -65,7 +65,8 @@ async def process_document(request: DocumentProcessRequest):
         status="INDEXED",
         chunk_count=len(all_chunks),
         total_tokens=total_tokens,
-        collection_name=collection_name
+        collection_name=collection_name,
+        chunks=all_chunks,
     )
 
 @router.post("/search", response_model=SearchResponse)

@@ -1,4 +1,9 @@
-import { HealthCheckResponse, KnowledgeBaseDTO, DocumentDTO } from '@knowly/shared';
+import {
+  HealthCheckResponse,
+  KnowledgeBaseDTO,
+  DocumentDTO,
+  DocumentChunkDTO,
+} from '@knowly/shared';
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000/api/v1';
 
@@ -86,5 +91,17 @@ export async function deleteDocument(id: string): Promise<boolean> {
     return res.ok;
   } catch {
     return false;
+  }
+}
+
+export async function fetchDocumentChunks(documentId: string): Promise<DocumentChunkDTO[]> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/documents/${documentId}/chunks`, {
+      cache: 'no-store',
+    });
+    if (!res.ok) return [];
+    return (await res.json()) as DocumentChunkDTO[];
+  } catch {
+    return [];
   }
 }

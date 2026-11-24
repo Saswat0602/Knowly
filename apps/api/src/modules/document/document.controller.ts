@@ -69,6 +69,12 @@ export class DocumentController {
     return this.documentService.findById(id);
   }
 
+  @Get(':id/chunks')
+  @ApiOperation({ summary: 'Get all processed chunks for a document' })
+  async getChunks(@Param('id') id: string) {
+    return this.documentService.getChunks(id);
+  }
+
   @Delete(':id')
   @ApiOperation({ summary: 'Delete a document and its stored file' })
   async delete(@Param('id') id: string) {

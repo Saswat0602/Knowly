@@ -14,6 +14,7 @@
     "db:push": "turbo run db:push",
     "db:migrate": "turbo run db:migrate",
     "db:studio": "turbo run db:studio",
+    "rag:dev": "cd apps/rag-service && .venv/bin/uvicorn app.main:app --port 8001 --reload",
     "docker:up": "docker compose up -d",
     "docker:down": "docker compose down",
     "docker:logs": "docker compose logs -f"

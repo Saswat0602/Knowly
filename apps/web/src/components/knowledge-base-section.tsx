@@ -4,11 +4,13 @@ import * as React from 'react';
 import {
   KnowledgeBaseDTO,
   DocumentDTO,
+  DocumentChunkDTO,
   DocumentStatus,
 } from '@knowly/shared';
 import {
   createKnowledgeBase,
   fetchDocuments,
+  fetchDocumentChunks,
   uploadDocument,
   deleteDocument,
 } from '@/lib/api-client';
@@ -30,6 +32,8 @@ import {
   RefreshCw,
   CheckCircle2,
   AlertCircle,
+  Layers,
+  X,
 } from 'lucide-react';
 
 interface KnowledgeBaseManagerProps {
@@ -58,6 +62,11 @@ export function KnowledgeBaseManager({ initialKbs }: KnowledgeBaseManagerProps) 
     text: string;
   } | null>(null);
 
+  // Chunk Viewer Drawer State (Step 6 & 7)
+  const [selectedDocForChunks, setSelectedDocForChunks] = React.useState<DocumentDTO | null>(null);
+  const [chunks, setChunks] = React.useState<DocumentChunkDTO[]>([]);
+  const [isLoadingChunks, setIsLoadingChunks] = React.useState(false);
+
   const fileInputRef = React.useRef<HTMLInputElement>(null);
 
   // Load documents when selected KB changes
@@ -68,6 +77,14 @@ export function KnowledgeBaseManager({ initialKbs }: KnowledgeBaseManagerProps) 
     setDocuments(docs);
     setIsLoadingDocs(false);
   }, []);
+
+  const handleViewChunks = async (doc: DocumentDTO) => {
+    setSelectedDocForChunks(doc);
+    setIsLoadingChunks(true);
+    const docChunks = await fetchDocumentChunks(doc.id);
+    setChunks(docChunks);
+    setIsLoadingChunks(false);
+  };
 
   React.useEffect(() => {
     if (selectedKbId) {
@@ -364,6 +381,7 @@ export function KnowledgeBaseManager({ initialKbs }: KnowledgeBaseManagerProps) 
                       <th className="px-3 py-3 font-semibold">Format</th>
                       <th className="px-3 py-3 font-semibold">Size</th>
                       <th className="px-3 py-3 font-semibold">Status</th>
+                      <th className="px-3 py-3 font-semibold">Chunks</th>
                       <th className="px-4 py-3 font-semibold text-right">Actions</th>
                     </tr>
                   </thead>
@@ -391,14 +409,33 @@ export function KnowledgeBaseManager({ initialKbs }: KnowledgeBaseManagerProps) 
                             label={doc.status}
                           />
                         </td>
-                        <td className="px-4 py-3 text-right">
+                        <td className="px-3 py-3">
                           <button
-                            onClick={() => handleDeleteDoc(doc.id)}
-                            className="p-1.5 rounded-lg text-zinc-400 hover:text-rose-400 hover:bg-rose-950/30 transition-colors"
-                            title="Delete Document"
+                            onClick={() => handleViewChunks(doc)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-medium bg-zinc-900 hover:bg-blue-950/40 hover:text-blue-300 border border-zinc-800 transition-colors"
+                            title="Click to view chunks"
                           >
-                            <Trash2 className="h-4 w-4" />
+                            <Layers className="h-3 w-3 text-blue-400" />
+                            <span>{doc.chunkCount} chunks</span>
                           </button>
+                        </td>
+                        <td className="px-4 py-3 text-right">
+                          <div className="flex items-center justify-end gap-1">
+                            <button
+                              onClick={() => handleViewChunks(doc)}
+                              className="p-1.5 rounded-lg text-zinc-400 hover:text-blue-400 hover:bg-blue-950/30 transition-colors"
+                              title="Inspect Chunks"
+                            >
+                              <Layers className="h-4 w-4" />
+                            </button>
+                            <button
+                              onClick={() => handleDeleteDoc(doc.id)}
+                              className="p-1.5 rounded-lg text-zinc-400 hover:text-rose-400 hover:bg-rose-950/30 transition-colors"
+                              title="Delete Document"
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     ))}
@@ -409,6 +446,112 @@ export function KnowledgeBaseManager({ initialKbs }: KnowledgeBaseManagerProps) 
           </CardContent>
         </Card>
       </div>
+
+      {/* Chunks Inspection Drawer / Modal (Steps 6 & 7) */}
+      {selectedDocForChunks && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
+          <div className="relative w-full max-w-3xl max-h-[85vh] bg-zinc-900 border border-zinc-800 rounded-2xl shadow-2xl flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+            {/* Modal Header */}
+            <div className="flex items-center justify-between p-5 border-b border-zinc-800 bg-zinc-950/50">
+              <div className="flex items-center gap-3">
+                <div className="p-2 rounded-lg bg-blue-950/50 border border-blue-800/40 text-blue-400">
+                  <Layers className="h-5 w-5" />
+                </div>
+                <div>
+                  <h3 className="text-base font-semibold text-white flex items-center gap-2">
+                    {selectedDocForChunks.title}
+                    <Badge variant="outline">{selectedDocForChunks.format}</Badge>
+                  </h3>
+                  <p className="text-xs text-zinc-400">
+                    Document ID: {selectedDocForChunks.id} • Status: {selectedDocForChunks.status}
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => handleViewChunks(selectedDocForChunks)}
+                  isLoading={isLoadingChunks}
+                >
+                  <RefreshCw className="h-3.5 w-3.5 mr-1" /> Refresh Chunks
+                </Button>
+                <button
+                  onClick={() => setSelectedDocForChunks(null)}
+                  className="p-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors"
+                >
+                  <X className="h-5 w-5" />
+                </button>
+              </div>
+            </div>
+
+            {/* Modal Content */}
+            <div className="p-5 overflow-y-auto space-y-4 flex-1">
+              {isLoadingChunks ? (
+                <div className="py-16 text-center">
+                  <RefreshCw className="h-6 w-6 animate-spin text-blue-400 mx-auto mb-2" />
+                  <p className="text-sm text-zinc-400">Fetching document chunks...</p>
+                </div>
+              ) : chunks.length === 0 ? (
+                <div className="py-16 text-center space-y-2">
+                  <Layers className="h-8 w-8 text-zinc-600 mx-auto mb-2" />
+                  <p className="text-sm font-medium text-zinc-300">No chunks available yet</p>
+                  <p className="text-xs text-zinc-500 max-w-sm mx-auto">
+                    The background worker may still be processing this document (Status: {selectedDocForChunks.status}). Click Refresh in a few seconds.
+                  </p>
+                </div>
+              ) : (
+                <>
+                  <div className="flex items-center justify-between text-xs text-zinc-400 px-1">
+                    <span>Total Chunks: <strong className="text-white">{chunks.length}</strong></span>
+                    <span>Total Tokens: ~<strong className="text-white">{chunks.reduce((acc, c) => acc + c.tokenCount, 0)}</strong></span>
+                  </div>
+
+                  <div className="space-y-3">
+                    {chunks.map((chunk) => (
+                      <div
+                        key={chunk.id}
+                        className="p-4 rounded-xl bg-zinc-950/80 border border-zinc-800/80 space-y-2 hover:border-zinc-700 transition-colors"
+                      >
+                        <div className="flex items-center justify-between text-xs">
+                          <span className="font-semibold text-blue-400">
+                            Chunk #{chunk.chunkIndex + 1}
+                          </span>
+                          <div className="flex items-center gap-2">
+                            {chunk.pageNumber && (
+                              <Badge variant="outline" className="text-[10px]">
+                                Page {chunk.pageNumber}
+                              </Badge>
+                            )}
+                            <Badge variant="outline" className="text-[10px] text-zinc-400">
+                              ~{chunk.tokenCount} tokens
+                            </Badge>
+                          </div>
+                        </div>
+                        <div className="text-xs text-zinc-300 font-mono bg-zinc-900/90 p-3 rounded-lg border border-zinc-800/60 whitespace-pre-wrap max-h-48 overflow-y-auto leading-relaxed">
+                          {chunk.content}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </>
+              )}
+            </div>
+
+            {/* Modal Footer */}
+            <div className="p-4 border-t border-zinc-800 bg-zinc-950/50 flex justify-between items-center text-xs text-zinc-500">
+              <span>Extracted & Chunked via BullMQ + Python RAG Pipeline</span>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setSelectedDocForChunks(null)}
+              >
+                Close
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

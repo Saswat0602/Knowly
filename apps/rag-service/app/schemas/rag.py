@@ -29,6 +29,7 @@ class DocumentProcessResponse(BaseModel):
     chunk_count: int
     total_tokens: int
     collection_name: str
+    chunks: List[ChunkItem] = []
 
 class SearchQuery(BaseModel):
     knowledge_base_id: str

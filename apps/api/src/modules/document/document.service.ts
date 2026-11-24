@@ -5,6 +5,8 @@ import {
   BadRequestException,
   Logger,
 } from '@nestjs/common';
+import { InjectQueue } from '@nestjs/bullmq';
+import { Queue } from 'bullmq';
 import { PrismaService } from '../prisma/prisma.service';
 import { STORAGE_SERVICE, IStorageService } from '../storage/storage.interface';
 import {
@@ -12,6 +14,10 @@ import {
   DocumentFormat,
   DocumentStatus,
   DocumentMetadata,
+  DocumentIngestionJobData,
+  DocumentChunkDTO,
+  ChunkMetadata,
+  QueueName,
   SUPPORTED_MIME_TYPES,
   MAX_UPLOAD_FILE_SIZE_BYTES,
 } from '@knowly/shared';
@@ -24,6 +30,8 @@ export class DocumentService {
   constructor(
     private readonly prisma: PrismaService,
     @Inject(STORAGE_SERVICE) private readonly storageService: IStorageService,
+    @InjectQueue(QueueName.DOCUMENT_INGESTION)
+    private readonly ingestionQueue: Queue<DocumentIngestionJobData>,
   ) {}
 
   async upload(
@@ -105,6 +113,34 @@ export class DocumentService {
       `Document registered: "${doc.title}" [${doc.id}] with status PENDING`,
     );
 
+    // 6. Enqueue BullMQ Background Ingestion Job (Step 5)
+    try {
+      const jobData: DocumentIngestionJobData = {
+        documentId: doc.id,
+        knowledgeBaseId: doc.knowledgeBaseId,
+        organizationId: kb.organizationId,
+        fileKey: doc.fileKey,
+        format: detectedFormat,
+        originalFilename: file.originalname,
+      };
+
+      await this.ingestionQueue.add('process-document', jobData, {
+        attempts: 3,
+        backoff: {
+          type: 'exponential',
+          delay: 2000,
+        },
+        removeOnComplete: 100,
+        removeOnFail: 500,
+      });
+
+      this.logger.log(`Dispatched BullMQ ingestion job for document: ${doc.id}`);
+    } catch (err) {
+      this.logger.error(
+        `Failed to enqueue ingestion job for document ${doc.id}: ${err}`,
+      );
+    }
+
     return this.mapToDTO(doc, doc._count.chunks);
   }
 
@@ -137,6 +173,27 @@ export class DocumentService {
     }
 
     return this.mapToDTO(doc, doc._count.chunks);
+  }
+
+  async getChunks(documentId: string): Promise<DocumentChunkDTO[]> {
+    const chunks = await this.prisma.documentChunk.findMany({
+      where: { documentId },
+      orderBy: { chunkIndex: 'asc' },
+    });
+
+    return chunks.map((c) => ({
+      id: c.id,
+      documentId: c.documentId,
+      content: c.content,
+      chunkIndex: c.chunkIndex,
+      tokenCount: c.tokenCount,
+      pageNumber: c.pageNumber ?? undefined,
+      metadata: (c.metadata as unknown as ChunkMetadata) ?? {
+        chunkIndex: c.chunkIndex,
+        tokenCount: c.tokenCount,
+      },
+      createdAt: c.createdAt.toISOString(),
+    }));
   }
 
   async delete(id: string): Promise<{ success: boolean; id: string }> {

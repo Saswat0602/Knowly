@@ -40,4 +40,6 @@ data/
 minio-data/
 postgres-data/
 redis-data/
-
+.venv/
+__pycache__/
+*.pyc
