@@ -6,6 +6,7 @@ import { DocumentModule } from './modules/document/document.module';
 import { HealthModule } from './modules/health/health.module';
 import { KnowledgeBaseModule } from './modules/knowledge-base/knowledge-base.module';
 import { QueueModule } from './modules/queue/queue.module';
+import { RagModule } from './modules/rag/rag.module';
 
 @Module({
   imports: [
@@ -19,6 +20,7 @@ import { QueueModule } from './modules/queue/queue.module';
     HealthModule,
     KnowledgeBaseModule,
     DocumentModule,
+    RagModule,
   ],
 })
 export class AppModule {}

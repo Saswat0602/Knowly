@@ -3,6 +3,10 @@ import {
   KnowledgeBaseDTO,
   DocumentDTO,
   DocumentChunkDTO,
+  RagQueryRequestDTO,
+  RagQueryResponseDTO,
+  RagCitationDTO,
+  RagStreamEvent,
 } from '@knowly/shared';
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000/api/v1';
@@ -105,3 +109,76 @@ export async function fetchDocumentChunks(documentId: string): Promise<DocumentC
     return [];
   }
 }
+
+export async function queryRag(req: RagQueryRequestDTO): Promise<RagQueryResponseDTO | null> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/rag/query`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(req),
+    });
+    if (!res.ok) return null;
+    return (await res.json()) as RagQueryResponseDTO;
+  } catch {
+    return null;
+  }
+}
+
+export async function streamRag(
+  req: RagQueryRequestDTO,
+  callbacks: {
+    onToken: (token: string) => void;
+    onCitations: (citations: RagCitationDTO[]) => void;
+    onDone: (latencyMs: number) => void;
+    onError: (err: string) => void;
+  },
+): Promise<void> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/rag/query/stream`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(req),
+    });
+
+    if (!res.ok || !res.body) {
+      callbacks.onError(`RAG service responded with status ${res.status}`);
+      return;
+    }
+
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split('\n\n');
+      buffer = lines.pop() ?? '';
+
+      for (const line of lines) {
+        const trimmed = line.trim();
+        if (!trimmed.startsWith('data:')) continue;
+        const jsonStr = trimmed.replace(/^data:\s*/, '');
+        try {
+          const event = JSON.parse(jsonStr) as RagStreamEvent;
+          if (event.type === 'token') {
+            callbacks.onToken(event.token);
+          } else if (event.type === 'citations') {
+            callbacks.onCitations(event.citations);
+          } else if (event.type === 'done') {
+            callbacks.onDone(event.latencyMs);
+          } else if (event.type === 'error') {
+            callbacks.onError(event.message);
+          }
+        } catch {
+          // Ignore malformed chunk
+        }
+      }
+    }
+  } catch (err) {
+    callbacks.onError(err instanceof Error ? err.message : 'Connection failed');
+  }
+}
+

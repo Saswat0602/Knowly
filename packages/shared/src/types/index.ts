@@ -116,3 +116,40 @@ export interface DocumentIngestionJobData {
   originalFilename: string;
 }
 
+export interface RagCitationDTO {
+  citationId: number;
+  documentId: string;
+  documentTitle: string;
+  pageNumber?: number;
+  contentExcerpt: string;
+  relevanceScore: number;
+}
+
+export interface RagQueryRequestDTO {
+  knowledgeBaseId: string;
+  query: string;
+  topK?: number;
+  minScore?: number;
+  stream?: boolean;
+  documentIds?: string[];
+}
+
+export interface RagQueryResponseDTO {
+  answer: string;
+  citations: RagCitationDTO[];
+  latencyMs: number;
+  tokensUsed?: {
+    promptTokens: number;
+    completionTokens: number;
+    totalTokens: number;
+  };
+  knowledgeBaseId: string;
+}
+
+export type RagStreamEvent =
+  | { type: 'token'; token: string }
+  | { type: 'citations'; citations: RagCitationDTO[] }
+  | { type: 'done'; latencyMs: number }
+  | { type: 'error'; message: string };
+
+

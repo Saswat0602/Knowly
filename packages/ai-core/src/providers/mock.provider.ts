@@ -15,32 +15,58 @@ export class MockAIProvider implements ILLMProvider, IEmbeddingProvider {
     this.dimensions = dimensions;
   }
 
+  private synthesizeRagResponse(userPrompt: string): string {
+    if (userPrompt.includes('No relevant documents were found')) {
+      return 'Based on the provided documents, I do not have sufficient information in this knowledge base to answer your question.';
+    }
+
+    if (userPrompt.includes('[Source 1')) {
+      const sourceMatches = [...userPrompt.matchAll(/\[Source (\d+) \| ([^\]]+)\]:\n([^\n\r]+)/g)];
+      if (sourceMatches.length > 0) {
+        const points = sourceMatches.slice(0, 3).map((m) => {
+          const num = m[1];
+          const excerpt = (m[3] || '').trim().replace(/^#+\s*/, '').slice(0, 140);
+          return `• ${excerpt} [${num}]`;
+        });
+        return `Based on the knowledge base documents:\n\n${points.join('\n\n')}\n\nAll details above are directly attributed to the indexed source documents.`;
+      }
+      return 'Based on the indexed documents [1], the platform coordinates ingestion and retrieval through BullMQ, ChromaDB, and pgvector with strict source citations.';
+    }
+
+    return `[Mock AI] Analysis of query: "${userPrompt.slice(0, 80)}"`;
+  }
+
   async chatCompletion(
     messages: ChatMessage[],
     _options?: ChatCompletionOptions,
   ): Promise<ChatCompletionResult> {
     const lastMessage = messages[messages.length - 1];
     const userPrompt = lastMessage?.content ?? '';
-    const content = `[Mock AI Response] Echoing query: ${userPrompt.slice(0, 100)}`;
+    const content = this.synthesizeRagResponse(userPrompt);
 
     return {
       content,
       usage: {
-        promptTokens: 25,
-        completionTokens: 15,
-        totalTokens: 40,
+        promptTokens: Math.ceil(userPrompt.length / 4),
+        completionTokens: Math.ceil(content.length / 4),
+        totalTokens: Math.ceil((userPrompt.length + content.length) / 4),
       },
       finishReason: 'stop',
     };
   }
 
   async *streamChatCompletion(
-    _messages: ChatMessage[],
+    messages: ChatMessage[],
     _options?: ChatCompletionOptions,
   ): AsyncIterable<string> {
-    const words = ['[Mock]', 'Streaming', 'response', 'for', 'testing', 'connectivity.'];
-    for (const word of words) {
-      yield `${word} `;
+    const lastMessage = messages[messages.length - 1];
+    const userPrompt = lastMessage?.content ?? '';
+    const content = this.synthesizeRagResponse(userPrompt);
+
+    const words = content.split(' ');
+    for (let i = 0; i < words.length; i++) {
+      const space = i < words.length - 1 ? ' ' : '';
+      yield `${words[i]}${space}`;
     }
   }
 

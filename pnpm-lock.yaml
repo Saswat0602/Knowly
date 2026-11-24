@@ -190,12 +190,18 @@ importers:
 
   apps/api:
     dependencies:
+      '@knowly/ai-core':
+        specifier: workspace:*
+        version: link:../../packages/ai-core
       '@knowly/config':
         specifier: workspace:*
         version: link:../../packages/config
       '@knowly/database':
         specifier: workspace:*
         version: link:../../packages/database
+      '@knowly/rag':
+        specifier: workspace:*
+        version: link:../../packages/rag
       '@knowly/shared':
         specifier: workspace:*
         version: link:../../packages/shared

@@ -11,8 +11,10 @@
     "clean": "rimraf dist"
   },
   "dependencies": {
+    "@knowly/ai-core": "workspace:*",
     "@knowly/config": "workspace:*",
     "@knowly/database": "workspace:*",
+    "@knowly/rag": "workspace:*",
     "@knowly/shared": "workspace:*",
     "@nestjs/bullmq": "^11.0.2",
     "@nestjs/common": "^11.0.11",
