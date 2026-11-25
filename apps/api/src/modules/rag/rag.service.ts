@@ -4,13 +4,17 @@ import {
   BadRequestException,
   BadGatewayException,
   HttpException,
+  NotFoundException,
 } from '@nestjs/common';
+import { Prisma } from '@knowly/database';
 import { PrismaService } from '../prisma/prisma.service';
 import {
   ContextBuilder,
   RAG_SYSTEM_PROMPT,
   formatRagUserMessage,
   RetrievedChunk,
+  fuseHybridResults,
+  LexicalBoostReranker,
 } from '@knowly/rag';
 import {
   OpenAIProvider,
@@ -29,11 +33,29 @@ import {
 import { RagQueryDto } from './rag.dto';
 import { VectorStoreService, VectorSearchResult } from './vector-store.service';
 
+export interface RetrieveOptions {
+  enableHybrid?: boolean;
+  enableReranking?: boolean;
+  documentIds?: string[];
+  organizationId?: string;
+}
+
+interface RawPgChunkRow {
+  id: string;
+  document_id: string;
+  chunk_index: number;
+  content: string;
+  token_count: number;
+  page_number: number | null;
+  score: number;
+}
+
 @Injectable()
 export class RagService {
   private readonly logger = new Logger(RagService.name);
   private readonly llmProvider: ILLMProvider;
   private readonly contextBuilder = new ContextBuilder();
+  private readonly reranker = new LexicalBoostReranker();
 
   private isValidApiKey(key?: string): boolean {
     if (!key) return false;
@@ -112,75 +134,178 @@ export class RagService {
     return `[${providerName}] LLM request failed: ${rawMsg}`;
   }
 
+  private async verifyKnowledgeBaseAccess(
+    knowledgeBaseId: string,
+    organizationId?: string,
+  ): Promise<void> {
+    const kb = await this.prisma.knowledgeBase.findFirst({
+      where: organizationId
+        ? { id: knowledgeBaseId, organizationId }
+        : { id: knowledgeBaseId },
+      select: { id: true },
+    });
+    if (!kb) {
+      throw new NotFoundException(`Knowledge base with ID ${knowledgeBaseId} not found`);
+    }
+  }
+
   /**
-   * Retrieves semantically relevant chunks from ChromaDB (via Python RAG Service)
-   * and enriches them with authoritative document metadata from PostgreSQL.
+   * Native PostgreSQL pgvector cosine similarity search fallback.
    */
-  async retrieveChunks(
+  private async retrievePgVectorChunks(
     knowledgeBaseId: string,
     query: string,
-    topK = 5,
-    minScore = 0.0,
-  ): Promise<RetrievedChunk[]> {
-    // 1. Query Python RAG Service (ChromaDB)
-    const chromaResults = await this.vectorStore.search(knowledgeBaseId, query, topK);
-    let rawResults: VectorSearchResult[] = chromaResults ?? [];
+    limit: number,
+    documentIds?: string[],
+  ): Promise<VectorSearchResult[]> {
+    const queryEmbedding = await this.vectorStore.embedText(query);
+    if (!queryEmbedding || queryEmbedding.length !== 384) {
+      return [];
+    }
 
-    // 2. Fallback to PostgreSQL DocumentChunks if Chroma service is unreachable or collection has no vectors yet
-    if (chromaResults === null || rawResults.length === 0) {
-      const dbChunks = await this.prisma.documentChunk.findMany({
-        where: {
-          document: { knowledgeBaseId },
-        },
-        take: topK,
-        orderBy: { createdAt: 'desc' },
-      });
+    const vectorLiteral = `[${queryEmbedding.join(',')}]`;
+    const docFilter =
+      documentIds && documentIds.length > 0
+        ? Prisma.sql`AND dc.document_id IN (${Prisma.join(documentIds)})`
+        : Prisma.empty;
 
-      if (dbChunks.length > 0 && chromaResults === null) {
-        this.logger.warn(`Using PostgreSQL chunk fallback for KB ${knowledgeBaseId} because ChromaDB search was unavailable.`);
-      }
+    const rows = await this.prisma.$queryRaw<RawPgChunkRow[]>`
+      SELECT
+        dc.id,
+        dc.document_id,
+        dc.chunk_index,
+        dc.content,
+        dc.token_count,
+        dc.page_number,
+        GREATEST(0, 1 - (dc.embedding <=> ${vectorLiteral}::vector))::float AS score
+      FROM document_chunks dc
+      INNER JOIN documents d ON d.id = dc.document_id
+      WHERE d.knowledge_base_id = ${knowledgeBaseId}
+        AND dc.embedding IS NOT NULL
+        ${docFilter}
+      ORDER BY dc.embedding <=> ${vectorLiteral}::vector ASC
+      LIMIT ${limit}
+    `;
 
-      rawResults = dbChunks.map((c) => ({
-        id: c.id,
-        content: c.content,
+    return rows.map((r) => ({
+      id: r.id,
+      content: r.content,
+      score: Number(Number(r.score).toFixed(4)),
+      metadata: {
+        document_id: r.document_id,
+        chunk_index: r.chunk_index,
+        page_number: r.page_number ?? 1,
+        token_count: r.token_count,
+      },
+    }));
+  }
+
+  /**
+   * PostgreSQL Full-Text Search (tsvector + ts_rank_cd) with exact token ILIKE fallback.
+   */
+  private async retrieveKeywordChunks(
+    knowledgeBaseId: string,
+    query: string,
+    limit: number,
+    documentIds?: string[],
+  ): Promise<VectorSearchResult[]> {
+    const cleanQuery = query.trim();
+    if (!cleanQuery) return [];
+
+    const docFilter =
+      documentIds && documentIds.length > 0
+        ? Prisma.sql`AND dc.document_id IN (${Prisma.join(documentIds)})`
+        : Prisma.empty;
+
+    const ftsRows = await this.prisma.$queryRaw<RawPgChunkRow[]>`
+      SELECT
+        dc.id,
+        dc.document_id,
+        dc.chunk_index,
+        dc.content,
+        dc.token_count,
+        dc.page_number,
+        ts_rank_cd(
+          to_tsvector('english', dc.content),
+          plainto_tsquery('english', ${cleanQuery})
+        )::float AS score
+      FROM document_chunks dc
+      INNER JOIN documents d ON d.id = dc.document_id
+      WHERE d.knowledge_base_id = ${knowledgeBaseId}
+        AND to_tsvector('english', dc.content) @@ plainto_tsquery('english', ${cleanQuery})
+        ${docFilter}
+      ORDER BY score DESC
+      LIMIT ${limit}
+    `;
+
+    if (ftsRows.length > 0) {
+      const maxScore = Math.max(...ftsRows.map((r) => Number(r.score)), 0.0001);
+      return ftsRows.map((r) => ({
+        id: r.id,
+        content: r.content,
+        score: Number(Math.min(1, Number(r.score) / maxScore).toFixed(4)),
         metadata: {
-          document_id: c.documentId,
-          chunk_index: c.chunkIndex,
-          page_number: c.pageNumber ?? 1,
-          token_count: c.tokenCount,
+          document_id: r.document_id,
+          chunk_index: r.chunk_index,
+          page_number: r.page_number ?? 1,
+          token_count: r.token_count,
         },
-        score: 0.75, // Reasonable default for fallback matches
       }));
     }
 
-    // Filter by minimum score
-    const filtered = rawResults.filter((r) => r.score >= minScore);
+    // Exact substring token match fallback for identifiers/codes (e.g., AES-256, API keys, UUIDs)
+    const tokens = cleanQuery
+      .split(/\s+/)
+      .map((t) => t.replace(/[^a-zA-Z0-9._-]/g, ''))
+      .filter((t) => t.length >= 3)
+      .slice(0, 4);
 
-    // 3. Batch resolve document titles from PostgreSQL
-    const docIds = Array.from(
-      new Set(
-        filtered
-          .map((r) => r.metadata.document_id || r.metadata.documentId)
-          .filter((id): id is string => Boolean(id)),
-      ),
-    );
+    if (tokens.length === 0) return [];
 
-    const docMap = new Map<string, string>();
-    if (docIds.length > 0) {
-      const docs = await this.prisma.document.findMany({
-        where: { id: { in: docIds } },
-        select: { id: true, title: true },
-      });
-      docs.forEach((d) => docMap.set(d.id, d.title));
-    }
+    const likeClauses = tokens.map((t) => Prisma.sql`dc.content ILIKE ${`%${t}%`}`);
+    const combinedOr = Prisma.join(likeClauses, ' OR ');
 
-    // 4. Enrich chunks
-    return filtered.map((r, idx) => {
+    const likeRows = await this.prisma.$queryRaw<RawPgChunkRow[]>`
+      SELECT
+        dc.id,
+        dc.document_id,
+        dc.chunk_index,
+        dc.content,
+        dc.token_count,
+        dc.page_number,
+        0.55::float AS score
+      FROM document_chunks dc
+      INNER JOIN documents d ON d.id = dc.document_id
+      WHERE d.knowledge_base_id = ${knowledgeBaseId}
+        AND (${combinedOr})
+        ${docFilter}
+      LIMIT ${limit}
+    `;
+
+    return likeRows.map((r) => ({
+      id: r.id,
+      content: r.content,
+      score: Number(r.score),
+      metadata: {
+        document_id: r.document_id,
+        chunk_index: r.chunk_index,
+        page_number: r.page_number ?? 1,
+        token_count: r.token_count,
+      },
+    }));
+  }
+
+  private mapRawToRetrievedChunks(
+    rawResults: VectorSearchResult[],
+    docMap: Map<string, string>,
+  ): RetrievedChunk[] {
+    return rawResults.map((r, idx) => {
       const docId = r.metadata.document_id || r.metadata.documentId || '';
       const docTitle = docMap.get(docId) || 'Document';
       const chunkIdx = r.metadata.chunk_index ?? r.metadata.chunkIndex ?? idx;
       const pageNum = r.metadata.page_number ?? r.metadata.pageNumber;
-      const tokenCount = r.metadata.token_count ?? r.metadata.tokenCount ?? Math.ceil(r.content.length / 4);
+      const tokenCount =
+        r.metadata.token_count ?? r.metadata.tokenCount ?? Math.ceil(r.content.length / 4);
 
       return {
         id: r.id,
@@ -198,17 +323,99 @@ export class RagService {
   }
 
   /**
+   * Hybrid RAG Retrieval: combines ChromaDB/pgvector semantic search with
+   * PostgreSQL full-text keyword search via RRF and lexical boost reranking.
+   */
+  async retrieveChunks(
+    knowledgeBaseId: string,
+    query: string,
+    topK = 5,
+    minScore = 0.0,
+    options?: RetrieveOptions,
+  ): Promise<RetrievedChunk[]> {
+    await this.verifyKnowledgeBaseAccess(knowledgeBaseId, options?.organizationId);
+
+    const candidateK = Math.max(topK * 2, 10);
+    const enableHybrid = options?.enableHybrid !== false;
+    const enableReranking = options?.enableReranking !== false;
+    const documentIds = options?.documentIds;
+
+    // 1. Run semantic vector search (ChromaDB) and keyword FTS in parallel
+    const [chromaResults, keywordRaw] = await Promise.all([
+      this.vectorStore.search(knowledgeBaseId, query, candidateK, documentIds),
+      enableHybrid
+        ? this.retrieveKeywordChunks(knowledgeBaseId, query, candidateK, documentIds)
+        : Promise.resolve([]),
+    ]);
+
+    let semanticRaw: VectorSearchResult[] = chromaResults ?? [];
+
+    // 2. If ChromaDB returned empty or was unavailable, query pgvector in PostgreSQL directly
+    if (chromaResults === null || semanticRaw.length === 0) {
+      const pgVectorHits = await this.retrievePgVectorChunks(
+        knowledgeBaseId,
+        query,
+        candidateK,
+        documentIds,
+      );
+      if (pgVectorHits.length > 0) {
+        semanticRaw = pgVectorHits;
+      }
+    }
+
+    // 3. Batch resolve document titles across all candidates
+    const docIds = Array.from(
+      new Set(
+        [...semanticRaw, ...keywordRaw]
+          .map((r) => r.metadata.document_id || r.metadata.documentId)
+          .filter((id): id is string => Boolean(id)),
+      ),
+    );
+
+    const docMap = new Map<string, string>();
+    if (docIds.length > 0) {
+      const docs = await this.prisma.document.findMany({
+        where: { id: { in: docIds } },
+        select: { id: true, title: true },
+      });
+      docs.forEach((d) => docMap.set(d.id, d.title));
+    }
+
+    const semanticChunks = this.mapRawToRetrievedChunks(semanticRaw, docMap);
+    const keywordChunks = this.mapRawToRetrievedChunks(keywordRaw, docMap);
+
+    // 4. Fuse via Reciprocal Rank Fusion (when hybrid enabled & keyword hits exist)
+    let combined =
+      enableHybrid && keywordChunks.length > 0
+        ? fuseHybridResults(semanticChunks, keywordChunks)
+        : semanticChunks;
+
+    // 5. Apply lexical boost reranker for exact identifiers & phrase precision
+    if (enableReranking && combined.length > 0) {
+      combined = await this.reranker.rerank(query, combined);
+    }
+
+    return combined.filter((c) => c.score >= minScore).slice(0, topK);
+  }
+
+  /**
    * Execute standard non-streaming RAG query.
    */
-  async query(dto: RagQueryDto): Promise<RagQueryResponseDTO> {
+  async query(dto: RagQueryDto, organizationId?: string): Promise<RagQueryResponseDTO> {
     const startTime = Date.now();
 
-    // 1. Retrieve enriched chunks
+    // 1. Retrieve enriched chunks (hybrid semantic + keyword + reranking)
     const chunks = await this.retrieveChunks(
       dto.knowledgeBaseId,
       dto.query,
       dto.topK,
       dto.minScore,
+      {
+        enableHybrid: dto.enableHybrid,
+        enableReranking: dto.enableReranking,
+        documentIds: dto.documentIds,
+        organizationId,
+      },
     );
 
     // 2. Build structured prompt context and citations
@@ -246,15 +453,24 @@ export class RagService {
   /**
    * Execute streaming RAG query via Server-Sent Events (SSE).
    */
-  async *streamQuery(dto: RagQueryDto): AsyncIterable<RagStreamEvent> {
+  async *streamQuery(
+    dto: RagQueryDto,
+    organizationId?: string,
+  ): AsyncIterable<RagStreamEvent> {
     const startTime = Date.now();
 
-    // 1. Retrieve chunks
+    // 1. Retrieve chunks (hybrid semantic + keyword + reranking)
     const chunks = await this.retrieveChunks(
       dto.knowledgeBaseId,
       dto.query,
       dto.topK,
       dto.minScore,
+      {
+        enableHybrid: dto.enableHybrid,
+        enableReranking: dto.enableReranking,
+        documentIds: dto.documentIds,
+        organizationId,
+      },
     );
 
     // 2. Build context & citations

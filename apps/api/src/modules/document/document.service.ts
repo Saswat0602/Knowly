@@ -39,6 +39,7 @@ export class DocumentService {
   async upload(
     file: Express.Multer.File,
     dto: UploadDocumentDto,
+    organizationId?: string,
   ): Promise<DocumentDTO> {
     if (!file) {
       throw new BadRequestException('No file uploaded');
@@ -71,9 +72,11 @@ export class DocumentService {
       }
     }
 
-    // 3. Verify Knowledge Base exists
-    const kb = await this.prisma.knowledgeBase.findUnique({
-      where: { id: dto.knowledgeBaseId },
+    // 3. Verify Knowledge Base exists and belongs to the active workspace
+    const kb = await this.prisma.knowledgeBase.findFirst({
+      where: organizationId
+        ? { id: dto.knowledgeBaseId, organizationId }
+        : { id: dto.knowledgeBaseId },
     });
 
     if (!kb) {
@@ -126,17 +129,7 @@ export class DocumentService {
         originalFilename: file.originalname,
       };
 
-      await this.ingestionQueue.add('process-document', jobData, {
-        attempts: 3,
-        backoff: {
-          type: 'exponential',
-          delay: 2000,
-        },
-        removeOnComplete: 100,
-        removeOnFail: 500,
-      });
-
-      this.logger.log(`Dispatched BullMQ ingestion job for document: ${doc.id}`);
+      await this.enqueueIngestionJob(jobData);
     } catch (err) {
       this.logger.error(
         `Failed to enqueue ingestion job for document ${doc.id}: ${err}`,
@@ -146,7 +139,31 @@ export class DocumentService {
     return this.mapToDTO(doc, doc._count.chunks);
   }
 
-  async listByKnowledgeBase(knowledgeBaseId: string): Promise<DocumentDTO[]> {
+  private async enqueueIngestionJob(jobData: DocumentIngestionJobData): Promise<void> {
+    await this.ingestionQueue.add('process-document', jobData, {
+      attempts: 3,
+      backoff: {
+        type: 'exponential',
+        delay: 2000,
+      },
+      removeOnComplete: 100,
+      removeOnFail: 500,
+    });
+    this.logger.log(`Dispatched BullMQ ingestion job for document: ${jobData.documentId}`);
+  }
+
+  async listByKnowledgeBase(
+    knowledgeBaseId: string,
+    organizationId?: string,
+  ): Promise<DocumentDTO[]> {
+    const kb = await this.prisma.knowledgeBase.findFirst({
+      where: organizationId ? { id: knowledgeBaseId, organizationId } : { id: knowledgeBaseId },
+      select: { id: true },
+    });
+    if (!kb) {
+      throw new NotFoundException(`Knowledge base with ID ${knowledgeBaseId} not found`);
+    }
+
     const docs = await this.prisma.document.findMany({
       where: { knowledgeBaseId },
       include: {
@@ -160,9 +177,11 @@ export class DocumentService {
     return docs.map((d) => this.mapToDTO(d, d._count.chunks));
   }
 
-  async findById(id: string): Promise<DocumentDTO> {
-    const doc = await this.prisma.document.findUnique({
-      where: { id },
+  async findById(id: string, organizationId?: string): Promise<DocumentDTO> {
+    const doc = await this.prisma.document.findFirst({
+      where: organizationId
+        ? { id, knowledgeBase: { organizationId } }
+        : { id },
       include: {
         _count: {
           select: { chunks: true },
@@ -177,7 +196,9 @@ export class DocumentService {
     return this.mapToDTO(doc, doc._count.chunks);
   }
 
-  async getChunks(documentId: string): Promise<DocumentChunkDTO[]> {
+  async getChunks(documentId: string, organizationId?: string): Promise<DocumentChunkDTO[]> {
+    await this.findById(documentId, organizationId);
+
     const chunks = await this.prisma.documentChunk.findMany({
       where: { documentId },
       orderBy: { chunkIndex: 'asc' },
@@ -198,8 +219,51 @@ export class DocumentService {
     }));
   }
 
-  async delete(id: string): Promise<{ success: boolean; id: string }> {
-    const doc = await this.prisma.document.findUnique({ where: { id } });
+  async retryIngestion(id: string, organizationId?: string): Promise<DocumentDTO> {
+    const doc = await this.prisma.document.findFirst({
+      where: organizationId
+        ? { id, knowledgeBase: { organizationId } }
+        : { id },
+      include: {
+        knowledgeBase: { select: { organizationId: true } },
+        _count: { select: { chunks: true } },
+      },
+    });
+
+    if (!doc) {
+      throw new NotFoundException(`Document with ID ${id} not found`);
+    }
+
+    const updated = await this.prisma.document.update({
+      where: { id },
+      data: {
+        status: DocumentStatus.PENDING,
+        errorMessage: null,
+      },
+      include: {
+        _count: { select: { chunks: true } },
+      },
+    });
+
+    const meta = (doc.metadata as Partial<DocumentMetadata>) ?? {};
+    await this.enqueueIngestionJob({
+      documentId: doc.id,
+      knowledgeBaseId: doc.knowledgeBaseId,
+      organizationId: doc.knowledgeBase.organizationId,
+      fileKey: doc.fileKey,
+      format: doc.format as DocumentFormat,
+      originalFilename: meta.originalFilename || doc.title,
+    });
+
+    return this.mapToDTO(updated, updated._count.chunks);
+  }
+
+  async delete(id: string, organizationId?: string): Promise<{ success: boolean; id: string }> {
+    const doc = await this.prisma.document.findFirst({
+      where: organizationId
+        ? { id, knowledgeBase: { organizationId } }
+        : { id },
+    });
     if (!doc) {
       throw new NotFoundException(`Document with ID ${id} not found`);
     }

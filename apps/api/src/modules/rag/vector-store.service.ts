@@ -43,6 +43,7 @@ export class VectorStoreService {
     knowledgeBaseId: string,
     query: string,
     topK: number,
+    documentIds?: string[],
   ): Promise<VectorSearchResult[] | null> {
     try {
       const response = await fetch(`${this.apiBaseUrl}/search`, {
@@ -52,6 +53,7 @@ export class VectorStoreService {
           knowledge_base_id: knowledgeBaseId,
           query,
           top_k: topK,
+          ...(documentIds && documentIds.length > 0 ? { document_ids: documentIds } : {}),
         }),
         signal: AbortSignal.timeout(10000),
       });
@@ -67,6 +69,25 @@ export class VectorStoreService {
       this.logger.warn(
         `Python RAG service unreachable (${err instanceof Error ? err.message : err}).`,
       );
+      return null;
+    }
+  }
+
+  /**
+   * Generate a 384-dim local embedding vector for pgvector similarity search.
+   */
+  async embedText(text: string): Promise<number[] | null> {
+    try {
+      const response = await fetch(`${this.apiBaseUrl}/embed`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ texts: [text] }),
+        signal: AbortSignal.timeout(10000),
+      });
+      if (!response.ok) return null;
+      const data = (await response.json()) as { embeddings?: number[][] };
+      return data.embeddings?.[0] ?? null;
+    } catch {
       return null;
     }
   }
@@ -96,6 +117,26 @@ export class VectorStoreService {
         `Could not delete ChromaDB vectors for document ${documentId} (${err instanceof Error ? err.message : err}).`,
       );
       return 0;
+    }
+  }
+
+  /**
+   * Delete an entire ChromaDB collection when a Knowledge Base is deleted.
+   */
+  async deleteCollection(knowledgeBaseId: string): Promise<void> {
+    const url = `${this.apiBaseUrl}/collections/${encodeURIComponent(knowledgeBaseId)}`;
+    try {
+      const response = await fetch(url, {
+        method: 'DELETE',
+        signal: AbortSignal.timeout(10000),
+      });
+      if (response.ok) {
+        this.logger.log(`Deleted ChromaDB collection for KB ${knowledgeBaseId}`);
+      }
+    } catch (err) {
+      this.logger.warn(
+        `Could not delete ChromaDB collection for KB ${knowledgeBaseId} (${err instanceof Error ? err.message : err}).`,
+      );
     }
   }
 }

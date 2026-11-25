@@ -1,13 +1,26 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, Inject, NotFoundException, Logger } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
-import { CreateKnowledgeBaseInput, KnowledgeBaseDTO } from '@knowly/shared';
+import {
+  CreateKnowledgeBaseInput,
+  UpdateKnowledgeBaseInput,
+  KnowledgeBaseDTO,
+  DEFAULT_WORKSPACE_ORG_ID,
+} from '@knowly/shared';
+import { STORAGE_SERVICE, IStorageService } from '../storage/storage.interface';
+import { VectorStoreService } from '../rag/vector-store.service';
 
 @Injectable()
 export class KnowledgeBaseService {
-  constructor(private readonly prisma: PrismaService) {}
+  private readonly logger = new Logger(KnowledgeBaseService.name);
+
+  constructor(
+    private readonly prisma: PrismaService,
+    @Inject(STORAGE_SERVICE) private readonly storageService: IStorageService,
+    private readonly vectorStore: VectorStoreService,
+  ) {}
 
   async ensureOrganization(organizationId?: string): Promise<string> {
-    const orgId = organizationId || '00000000-0000-0000-0000-000000000001';
+    const orgId = organizationId || DEFAULT_WORKSPACE_ORG_ID;
     const existing = await this.prisma.organization.findUnique({
       where: { id: orgId },
     });
@@ -23,6 +36,28 @@ export class KnowledgeBaseService {
     return orgId;
   }
 
+  private mapToDTO(
+    kb: {
+      id: string;
+      name: string;
+      description: string | null;
+      organizationId: string;
+      createdAt: Date;
+      updatedAt: Date;
+    },
+    documentCount: number,
+  ): KnowledgeBaseDTO {
+    return {
+      id: kb.id,
+      name: kb.name,
+      description: kb.description ?? undefined,
+      organizationId: kb.organizationId,
+      documentCount,
+      createdAt: kb.createdAt.toISOString(),
+      updatedAt: kb.updatedAt.toISOString(),
+    };
+  }
+
   async list(organizationId?: string): Promise<KnowledgeBaseDTO[]> {
     const orgId = await this.ensureOrganization(organizationId);
     const kbs = await this.prisma.knowledgeBase.findMany({
@@ -35,20 +70,12 @@ export class KnowledgeBaseService {
       orderBy: { createdAt: 'desc' },
     });
 
-    return kbs.map((kb) => ({
-      id: kb.id,
-      name: kb.name,
-      description: kb.description ?? undefined,
-      organizationId: kb.organizationId,
-      documentCount: kb._count.documents,
-      createdAt: kb.createdAt.toISOString(),
-      updatedAt: kb.updatedAt.toISOString(),
-    }));
+    return kbs.map((kb) => this.mapToDTO(kb, kb._count.documents));
   }
 
-  async findById(id: string): Promise<KnowledgeBaseDTO> {
-    const kb = await this.prisma.knowledgeBase.findUnique({
-      where: { id },
+  async findById(id: string, organizationId?: string): Promise<KnowledgeBaseDTO> {
+    const kb = await this.prisma.knowledgeBase.findFirst({
+      where: organizationId ? { id, organizationId } : { id },
       include: {
         _count: {
           select: { documents: true },
@@ -60,15 +87,7 @@ export class KnowledgeBaseService {
       throw new NotFoundException(`Knowledge base with ID ${id} not found`);
     }
 
-    return {
-      id: kb.id,
-      name: kb.name,
-      description: kb.description ?? undefined,
-      organizationId: kb.organizationId,
-      documentCount: kb._count.documents,
-      createdAt: kb.createdAt.toISOString(),
-      updatedAt: kb.updatedAt.toISOString(),
-    };
+    return this.mapToDTO(kb, kb._count.documents);
   }
 
   async create(data: CreateKnowledgeBaseInput, organizationId?: string): Promise<KnowledgeBaseDTO> {
@@ -81,15 +100,50 @@ export class KnowledgeBaseService {
       },
     });
 
-    return {
-      id: created.id,
-      name: created.name,
-      description: created.description ?? undefined,
-      organizationId: created.organizationId,
-      documentCount: 0,
-      createdAt: created.createdAt.toISOString(),
-      updatedAt: created.updatedAt.toISOString(),
-    };
+    return this.mapToDTO(created, 0);
+  }
+
+  async update(
+    id: string,
+    data: UpdateKnowledgeBaseInput,
+    organizationId?: string,
+  ): Promise<KnowledgeBaseDTO> {
+    await this.findById(id, organizationId);
+
+    const updated = await this.prisma.knowledgeBase.update({
+      where: { id },
+      data: {
+        ...(data.name !== undefined ? { name: data.name } : {}),
+        ...(data.description !== undefined ? { description: data.description } : {}),
+      },
+      include: {
+        _count: {
+          select: { documents: true },
+        },
+      },
+    });
+
+    return this.mapToDTO(updated, updated._count.documents);
+  }
+
+  async delete(id: string, organizationId?: string): Promise<{ success: boolean; id: string }> {
+    await this.findById(id, organizationId);
+
+    // 1. Delete entire ChromaDB collection for this KB
+    await this.vectorStore.deleteCollection(id);
+
+    // 2. Delete stored document files
+    const docs = await this.prisma.document.findMany({
+      where: { knowledgeBaseId: id },
+      select: { fileKey: true },
+    });
+    await Promise.all(docs.map((doc) => this.storageService.deleteFile(doc.fileKey)));
+
+    // 3. Delete KB in PostgreSQL (cascades to documents & chunks)
+    await this.prisma.knowledgeBase.delete({ where: { id } });
+
+    this.logger.log(`Knowledge base deleted: ${id} (${docs.length} document files removed)`);
+    return { success: true, id };
   }
 }
 

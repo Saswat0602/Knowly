@@ -6,6 +6,7 @@ import {
   IsInt,
   IsNumber,
   IsBoolean,
+  IsArray,
   Min,
   Max,
   MinLength,
@@ -100,6 +101,33 @@ export class RagQueryDto {
   @Type(() => Boolean)
   @IsBoolean()
   stream?: boolean = false;
+
+  @ApiPropertyOptional({
+    description: 'Enable Hybrid Search (Semantic Vector + PostgreSQL Full-Text RRF)',
+    default: true,
+  })
+  @IsOptional()
+  @Type(() => Boolean)
+  @IsBoolean()
+  enableHybrid?: boolean = true;
+
+  @ApiPropertyOptional({
+    description: 'Enable lexical boost reranking after retrieval',
+    default: true,
+  })
+  @IsOptional()
+  @Type(() => Boolean)
+  @IsBoolean()
+  enableReranking?: boolean = true;
+
+  @ApiPropertyOptional({
+    description: 'Optional list of document IDs to scope retrieval to',
+    type: [String],
+  })
+  @IsOptional()
+  @IsArray()
+  @IsUUID('4', { each: true })
+  documentIds?: string[];
 
   @ApiPropertyOptional({
     description: 'Dynamic user-configured LLM provider and credentials from UI',
