@@ -3,12 +3,13 @@ import { PrismaModule } from '../prisma/prisma.module';
 import { RagController } from './rag.controller';
 import { RagService } from './rag.service';
 import { VectorStoreService } from './vector-store.service';
+import { ConversationService } from './conversation.service';
 
 @Module({
   imports: [PrismaModule],
   controllers: [RagController],
-  providers: [RagService, VectorStoreService],
-  exports: [RagService, VectorStoreService],
+  providers: [RagService, VectorStoreService, ConversationService],
+  exports: [RagService, VectorStoreService, ConversationService],
 })
 export class RagModule {}
 

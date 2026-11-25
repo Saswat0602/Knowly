@@ -21,6 +21,7 @@ interface KnowledgeSidebarProps {
   documents: DocumentDTO[];
   isLoadingDocs: boolean;
   selectedDocId: string | null;
+  scopedDocIds: string[];
   isUploading: boolean;
   uploadStatus: string | null;
   onSelectKb: (kbId: string) => void;
@@ -30,6 +31,8 @@ interface KnowledgeSidebarProps {
   onUploadFile: (file: File) => Promise<DocumentDTO | null>;
   onRefreshDocs: () => void;
   onInspectDoc: (docId: string) => void;
+  onToggleDocScope: (docId: string) => void;
+  onClearDocScope: () => void;
   onRetryDoc: (docId: string) => void;
   onDeleteDoc: (docId: string) => Promise<boolean>;
 }
@@ -87,6 +90,7 @@ export function KnowledgeSidebar({
   documents,
   isLoadingDocs,
   selectedDocId,
+  scopedDocIds,
   isUploading,
   uploadStatus,
   onSelectKb,
@@ -96,6 +100,8 @@ export function KnowledgeSidebar({
   onUploadFile,
   onRefreshDocs,
   onInspectDoc,
+  onToggleDocScope,
+  onClearDocScope,
   onRetryDoc,
   onDeleteDoc,
 }: KnowledgeSidebarProps) {
@@ -319,9 +325,21 @@ export function KnowledgeSidebar({
       </div>
 
       <div className="p-2.5 px-3 border-b border-zinc-800/60 flex items-center justify-between gap-2">
-        <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
-          Documents ({filteredDocs.length})
-        </span>
+        <div className="flex items-center gap-2">
+          <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
+            Documents ({filteredDocs.length})
+          </span>
+          {scopedDocIds.length > 0 && (
+            <button
+              type="button"
+              onClick={onClearDocScope}
+              className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-zinc-800 text-emerald-400 border border-zinc-700 hover:text-white cursor-pointer"
+              title="Clear document filter"
+            >
+              {scopedDocIds.length} scoped ×
+            </button>
+          )}
+        </div>
         <button
           type="button"
           onClick={onRefreshDocs}
@@ -363,6 +381,7 @@ export function KnowledgeSidebar({
         ) : (
           filteredDocs.map((doc) => {
             const isSelected = selectedDocId === doc.id;
+            const isScoped = scopedDocIds.includes(doc.id);
             return (
               <div
                 key={doc.id}
@@ -370,11 +389,21 @@ export function KnowledgeSidebar({
                 className={`group p-2.5 rounded-lg border transition-all cursor-pointer ${
                   isSelected
                     ? 'bg-zinc-800/80 border-zinc-600 shadow-xs'
-                    : 'bg-zinc-900/40 hover:bg-zinc-800/60 border-zinc-800/80 hover:border-zinc-700'
+                    : isScoped
+                      ? 'bg-zinc-900/70 border-emerald-500/40'
+                      : 'bg-zinc-900/40 hover:bg-zinc-800/60 border-zinc-800/80 hover:border-zinc-700'
                 }`}
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex items-start gap-2 min-w-0">
+                    <input
+                      type="checkbox"
+                      checked={isScoped}
+                      onClick={(e) => e.stopPropagation()}
+                      onChange={() => onToggleDocScope(doc.id)}
+                      title="Scope RAG search to selected document(s)"
+                      className="mt-1 h-3 w-3 rounded border-zinc-700 bg-zinc-950 accent-emerald-500 cursor-pointer shrink-0"
+                    />
                     <div className="mt-0.5 shrink-0">{renderFormatBadge(doc.format)}</div>
                     <div className="min-w-0">
                       <h4

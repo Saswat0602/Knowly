@@ -14,7 +14,17 @@ import {
   IsIn,
 } from 'class-validator';
 import { Type } from 'class-transformer';
-import { LLMProviderType, UserLLMConfigDTO } from '@knowly/shared';
+import { LLMProviderType, UserLLMConfigDTO, ConversationHistoryTurn } from '@knowly/shared';
+
+export class ConversationTurnDto implements ConversationHistoryTurn {
+  @ApiProperty({ enum: ['user', 'assistant'] })
+  @IsIn(['user', 'assistant'])
+  role!: 'user' | 'assistant';
+
+  @ApiProperty()
+  @IsString()
+  content!: string;
+}
 
 export class UserLLMConfigDto implements UserLLMConfigDTO {
   @ApiPropertyOptional({
@@ -119,6 +129,41 @@ export class RagQueryDto {
   @Type(() => Boolean)
   @IsBoolean()
   enableReranking?: boolean = true;
+
+  @ApiPropertyOptional({
+    description: 'Enable contextual query rewriting for multi-turn follow-up questions',
+    default: true,
+  })
+  @IsOptional()
+  @Type(() => Boolean)
+  @IsBoolean()
+  enableQueryRewrite?: boolean = true;
+
+  @ApiPropertyOptional({
+    description: 'Existing persisted conversation ID for multi-turn memory',
+  })
+  @IsOptional()
+  @IsUUID('4')
+  conversationId?: string;
+
+  @ApiPropertyOptional({
+    description: 'Whether to persist this turn to a PostgreSQL conversation',
+    default: true,
+  })
+  @IsOptional()
+  @Type(() => Boolean)
+  @IsBoolean()
+  persistConversation?: boolean = true;
+
+  @ApiPropertyOptional({
+    description: 'Optional inline conversation history when not using conversationId',
+    type: [ConversationTurnDto],
+  })
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => ConversationTurnDto)
+  history?: ConversationTurnDto[];
 
   @ApiPropertyOptional({
     description: 'Optional list of document IDs to scope retrieval to',

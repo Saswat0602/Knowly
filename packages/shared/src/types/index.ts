@@ -144,6 +144,34 @@ export interface UserLLMConfigDTO {
   baseURL?: string;
 }
 
+export interface ConversationHistoryTurn {
+  role: 'user' | 'assistant';
+  content: string;
+}
+
+export interface ConversationMessageDTO {
+  id: string;
+  conversationId: string;
+  role: 'user' | 'assistant';
+  content: string;
+  rewrittenQuery?: string;
+  citations?: RagCitationDTO[];
+  groundednessScore?: number;
+  latencyMs?: number;
+  createdAt: string;
+}
+
+export interface ConversationDTO {
+  id: string;
+  title: string;
+  knowledgeBaseId: string;
+  organizationId: string;
+  messageCount: number;
+  createdAt: string;
+  updatedAt: string;
+  messages?: ConversationMessageDTO[];
+}
+
 export interface RagQueryRequestDTO {
   knowledgeBaseId: string;
   query: string;
@@ -152,6 +180,10 @@ export interface RagQueryRequestDTO {
   stream?: boolean;
   enableHybrid?: boolean;
   enableReranking?: boolean;
+  enableQueryRewrite?: boolean;
+  conversationId?: string;
+  persistConversation?: boolean;
+  history?: ConversationHistoryTurn[];
   documentIds?: string[];
   llmConfig?: UserLLMConfigDTO;
 }
@@ -160,6 +192,9 @@ export interface RagQueryResponseDTO {
   answer: string;
   citations: RagCitationDTO[];
   latencyMs: number;
+  conversationId?: string;
+  rewrittenQuery?: string;
+  groundednessScore?: number;
   tokensUsed?: {
     promptTokens: number;
     completionTokens: number;
@@ -169,9 +204,10 @@ export interface RagQueryResponseDTO {
 }
 
 export type RagStreamEvent =
+  | { type: 'meta'; conversationId?: string; rewrittenQuery?: string }
   | { type: 'token'; token: string }
   | { type: 'citations'; citations: RagCitationDTO[] }
-  | { type: 'done'; latencyMs: number }
+  | { type: 'done'; latencyMs: number; conversationId?: string; groundednessScore?: number }
   | { type: 'error'; message: string };
 
 

@@ -93,6 +93,33 @@ export class VectorStoreService {
   }
 
   /**
+   * Neural cross-encoder reranking via Python FlashRank service.
+   * Returns null if service is unreachable so caller can fall back gracefully.
+   */
+  async rerank(
+    query: string,
+    documents: Array<{ id: string; content: string; score: number }>,
+    topN?: number,
+  ): Promise<Array<{ id: string; score: number }> | null> {
+    if (documents.length === 0) return [];
+    try {
+      const response = await fetch(`${this.apiBaseUrl}/rerank`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ query, documents, top_n: topN }),
+        signal: AbortSignal.timeout(10000),
+      });
+      if (!response.ok) return null;
+      const data = (await response.json()) as {
+        results?: Array<{ id: string; score: number }>;
+      };
+      return data.results ?? null;
+    } catch {
+      return null;
+    }
+  }
+
+  /**
    * Remove all indexed vector chunks for a document from ChromaDB.
    */
   async deleteDocumentVectors(knowledgeBaseId: string, documentId: string): Promise<number> {

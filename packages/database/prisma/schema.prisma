@@ -15,6 +15,7 @@ model Organization {
   slug           String          @unique
   users          User[]
   knowledgeBases KnowledgeBase[]
+  conversations  Conversation[]
   createdAt      DateTime        @default(now()) @map("created_at")
   updatedAt      DateTime        @updatedAt @map("updated_at")
 
@@ -22,29 +23,31 @@ model Organization {
 }
 
 model User {
-  id             String       @id @default(uuid())
-  email          String       @unique
+  id             String         @id @default(uuid())
+  email          String         @unique
   name           String
-  passwordHash   String?      @map("password_hash")
-  role           String       @default("MEMBER")
-  organizationId String       @map("organization_id")
-  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  createdAt      DateTime     @default(now()) @map("created_at")
-  updatedAt      DateTime     @updatedAt @map("updated_at")
+  passwordHash   String?        @map("password_hash")
+  role           String         @default("MEMBER")
+  organizationId String         @map("organization_id")
+  organization   Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  conversations  Conversation[]
+  createdAt      DateTime       @default(now()) @map("created_at")
+  updatedAt      DateTime       @updatedAt @map("updated_at")
 
   @@index([organizationId])
   @@map("users")
 }
 
 model KnowledgeBase {
-  id             String       @id @default(uuid())
+  id             String         @id @default(uuid())
   name           String
   description    String?
-  organizationId String       @map("organization_id")
-  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  organizationId String         @map("organization_id")
+  organization   Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   documents      Document[]
-  createdAt      DateTime     @default(now()) @map("created_at")
-  updatedAt      DateTime     @updatedAt @map("updated_at")
+  conversations  Conversation[]
+  createdAt      DateTime       @default(now()) @map("created_at")
+  updatedAt      DateTime       @updatedAt @map("updated_at")
 
   @@index([organizationId])
   @@map("knowledge_bases")
@@ -83,5 +86,39 @@ model DocumentChunk {
 
   @@index([documentId])
   @@map("document_chunks")
+}
+
+model Conversation {
+  id              String        @id @default(uuid())
+  title           String
+  knowledgeBaseId String        @map("knowledge_base_id")
+  knowledgeBase   KnowledgeBase @relation(fields: [knowledgeBaseId], references: [id], onDelete: Cascade)
+  organizationId  String        @map("organization_id")
+  organization    Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  userId          String?       @map("user_id")
+  user            User?         @relation(fields: [userId], references: [id], onDelete: SetNull)
+  messages        ChatMessage[]
+  createdAt       DateTime      @default(now()) @map("created_at")
+  updatedAt       DateTime      @updatedAt @map("updated_at")
+
+  @@index([knowledgeBaseId])
+  @@index([organizationId])
+  @@map("conversations")
+}
+
+model ChatMessage {
+  id                String       @id @default(uuid())
+  conversationId    String       @map("conversation_id")
+  conversation      Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  role              String
+  content           String       @db.Text
+  rewrittenQuery    String?      @map("rewritten_query")
+  citations         Json?
+  groundednessScore Float?       @map("groundedness_score")
+  latencyMs         Int?         @map("latency_ms")
+  createdAt         DateTime     @default(now()) @map("created_at")
+
+  @@index([conversationId])
+  @@map("chat_messages")
 }
 

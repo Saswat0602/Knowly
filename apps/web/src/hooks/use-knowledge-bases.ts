@@ -28,6 +28,7 @@ export function useKnowledgeBases(initialKbs: KnowledgeBaseDTO[]) {
 
   const [isUploading, setIsUploading] = React.useState(false);
   const [uploadStatus, setUploadStatus] = React.useState<string | null>(null);
+  const [scopedDocIds, setScopedDocIds] = React.useState<string[]>([]);
 
   const loadDocuments = React.useCallback(async (kbId: string) => {
     if (!kbId) {
@@ -46,6 +47,7 @@ export function useKnowledgeBases(initialKbs: KnowledgeBaseDTO[]) {
   }, []);
 
   React.useEffect(() => {
+    setScopedDocIds([]);
     if (selectedKbId) {
       loadDocuments(selectedKbId);
     } else {
@@ -144,6 +146,7 @@ export function useKnowledgeBases(initialKbs: KnowledgeBaseDTO[]) {
       const ok = await deleteDocument(docId);
       if (ok) {
         setDocuments((prev) => prev.filter((d) => d.id !== docId));
+        setScopedDocIds((prev) => prev.filter((id) => id !== docId));
         if (selectedDocId === docId) {
           setSelectedDocId(null);
           setSelectedDocChunks([]);
@@ -153,6 +156,14 @@ export function useKnowledgeBases(initialKbs: KnowledgeBaseDTO[]) {
     },
     [selectedDocId],
   );
+
+  const toggleDocScope = React.useCallback((docId: string) => {
+    setScopedDocIds((prev) =>
+      prev.includes(docId) ? prev.filter((id) => id !== docId) : [...prev, docId],
+    );
+  }, []);
+
+  const clearDocScope = React.useCallback(() => setScopedDocIds([]), []);
 
   const inspectDoc = React.useCallback(async (docId: string) => {
     setSelectedDocId(docId);
@@ -184,6 +195,9 @@ export function useKnowledgeBases(initialKbs: KnowledgeBaseDTO[]) {
     isLoadingChunks,
     isUploading,
     uploadStatus,
+    scopedDocIds,
+    toggleDocScope,
+    clearDocScope,
     loadDocuments,
     reloadKnowledgeBases,
     createKb,

@@ -1,0 +1,190 @@
+import { Injectable, NotFoundException } from '@nestjs/common';
+import { PrismaService } from '../prisma/prisma.service';
+import {
+  ConversationDTO,
+  ConversationHistoryTurn,
+  ConversationMessageDTO,
+  DEFAULT_WORKSPACE_ORG_ID,
+  RagCitationDTO,
+} from '@knowly/shared';
+
+/**
+ * Manages persisted multi-turn RAG conversations and message history in PostgreSQL.
+ */
+@Injectable()
+export class ConversationService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  async listByKnowledgeBase(
+    knowledgeBaseId: string,
+    organizationId?: string,
+  ): Promise<ConversationDTO[]> {
+    const orgId = organizationId || DEFAULT_WORKSPACE_ORG_ID;
+    const rows = await this.prisma.conversation.findMany({
+      where: { knowledgeBaseId, organizationId: orgId },
+      include: { _count: { select: { messages: true } } },
+      orderBy: { updatedAt: 'desc' },
+      take: 30,
+    });
+
+    return rows.map((c) => ({
+      id: c.id,
+      title: c.title,
+      knowledgeBaseId: c.knowledgeBaseId,
+      organizationId: c.organizationId,
+      messageCount: c._count.messages,
+      createdAt: c.createdAt.toISOString(),
+      updatedAt: c.updatedAt.toISOString(),
+    }));
+  }
+
+  async getById(id: string, organizationId?: string): Promise<ConversationDTO> {
+    const conv = await this.prisma.conversation.findFirst({
+      where: organizationId ? { id, organizationId } : { id },
+      include: {
+        messages: { orderBy: { createdAt: 'asc' } },
+        _count: { select: { messages: true } },
+      },
+    });
+
+    if (!conv) {
+      throw new NotFoundException(`Conversation with ID ${id} not found`);
+    }
+
+    const messages: ConversationMessageDTO[] = conv.messages.map((m) => ({
+      id: m.id,
+      conversationId: m.conversationId,
+      role: m.role as 'user' | 'assistant',
+      content: m.content,
+      rewrittenQuery: m.rewrittenQuery ?? undefined,
+      citations: (m.citations as unknown as RagCitationDTO[]) ?? undefined,
+      groundednessScore: m.groundednessScore ?? undefined,
+      latencyMs: m.latencyMs ?? undefined,
+      createdAt: m.createdAt.toISOString(),
+    }));
+
+    return {
+      id: conv.id,
+      title: conv.title,
+      knowledgeBaseId: conv.knowledgeBaseId,
+      organizationId: conv.organizationId,
+      messageCount: conv._count.messages,
+      createdAt: conv.createdAt.toISOString(),
+      updatedAt: conv.updatedAt.toISOString(),
+      messages,
+    };
+  }
+
+  async delete(id: string, organizationId?: string): Promise<{ success: boolean; id: string }> {
+    const existing = await this.prisma.conversation.findFirst({
+      where: organizationId ? { id, organizationId } : { id },
+      select: { id: true },
+    });
+    if (!existing) {
+      throw new NotFoundException(`Conversation with ID ${id} not found`);
+    }
+    await this.prisma.conversation.delete({ where: { id } });
+    return { success: true, id };
+  }
+
+  async resolveOrCreate(params: {
+    conversationId?: string;
+    persistConversation?: boolean;
+    knowledgeBaseId: string;
+    organizationId?: string;
+    userId?: string;
+    initialQuery: string;
+    inlineHistory?: ConversationHistoryTurn[];
+  }): Promise<{ conversationId?: string; history: ConversationHistoryTurn[] }> {
+    const orgId = params.organizationId || DEFAULT_WORKSPACE_ORG_ID;
+
+    if (params.conversationId) {
+      const conv = await this.prisma.conversation.findFirst({
+        where: {
+          id: params.conversationId,
+          organizationId: orgId,
+          knowledgeBaseId: params.knowledgeBaseId,
+        },
+        include: {
+          messages: {
+            orderBy: { createdAt: 'desc' },
+            take: 8,
+            select: { role: true, content: true },
+          },
+        },
+      });
+      if (!conv) {
+        throw new NotFoundException(`Conversation with ID ${params.conversationId} not found`);
+      }
+
+      const dbHistory: ConversationHistoryTurn[] = [...conv.messages]
+        .reverse()
+        .map((m) => ({
+          role: m.role as 'user' | 'assistant',
+          content: m.content,
+        }));
+
+      return {
+        conversationId: conv.id,
+        history: dbHistory.length > 0 ? dbHistory : (params.inlineHistory ?? []),
+      };
+    }
+
+    if (params.persistConversation === false) {
+      return { conversationId: undefined, history: params.inlineHistory ?? [] };
+    }
+
+    const title = params.initialQuery.trim().slice(0, 64) || 'New Conversation';
+    const created = await this.prisma.conversation.create({
+      data: {
+        title,
+        knowledgeBaseId: params.knowledgeBaseId,
+        organizationId: orgId,
+        userId: params.userId ?? null,
+      },
+    });
+
+    return {
+      conversationId: created.id,
+      history: params.inlineHistory ?? [],
+    };
+  }
+
+  async appendTurn(params: {
+    conversationId?: string;
+    userQuery: string;
+    rewrittenQuery?: string;
+    assistantAnswer: string;
+    citations: RagCitationDTO[];
+    groundednessScore: number;
+    latencyMs: number;
+  }): Promise<void> {
+    if (!params.conversationId) return;
+
+    await this.prisma.$transaction([
+      this.prisma.chatMessage.create({
+        data: {
+          conversationId: params.conversationId,
+          role: 'user',
+          content: params.userQuery,
+          rewrittenQuery: params.rewrittenQuery ?? null,
+        },
+      }),
+      this.prisma.chatMessage.create({
+        data: {
+          conversationId: params.conversationId,
+          role: 'assistant',
+          content: params.assistantAnswer,
+          citations: params.citations as unknown as object,
+          groundednessScore: params.groundednessScore,
+          latencyMs: params.latencyMs,
+        },
+      }),
+      this.prisma.conversation.update({
+        where: { id: params.conversationId },
+        data: { updatedAt: new Date() },
+      }),
+    ]);
+  }
+}
+

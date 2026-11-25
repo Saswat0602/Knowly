@@ -11,7 +11,11 @@ import { PrismaService } from '../prisma/prisma.service';
 import {
   ContextBuilder,
   RAG_SYSTEM_PROMPT,
+  QUERY_REWRITE_SYSTEM_PROMPT,
   formatRagUserMessage,
+  formatQueryRewritePrompt,
+  rewriteQueryWithHistoryFallback,
+  computeGroundednessScore,
   RetrievedChunk,
   fuseHybridResults,
   LexicalBoostReranker,
@@ -29,9 +33,11 @@ import {
   RagCitationDTO,
   RagStreamEvent,
   UserLLMConfigDTO,
+  ConversationHistoryTurn,
 } from '@knowly/shared';
 import { RagQueryDto } from './rag.dto';
 import { VectorStoreService, VectorSearchResult } from './vector-store.service';
+import { ConversationService } from './conversation.service';
 
 export interface RetrieveOptions {
   enableHybrid?: boolean;
@@ -69,6 +75,7 @@ export class RagService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly vectorStore: VectorStoreService,
+    private readonly conversations: ConversationService,
   ) {
     const openRouterApiKey = process.env.OPENROUTER_API_KEY;
     const openAiApiKey = process.env.OPENAI_API_KEY;
@@ -390,24 +397,100 @@ export class RagService {
         ? fuseHybridResults(semanticChunks, keywordChunks)
         : semanticChunks;
 
-    // 5. Apply lexical boost reranker for exact identifiers & phrase precision
+    // 5. Cross-encoder neural reranking (FlashRank) + lexical precision boost
     if (enableReranking && combined.length > 0) {
+      const neuralRanked = await this.vectorStore.rerank(
+        query,
+        combined.map((c) => ({ id: c.id, content: c.content, score: c.score })),
+      );
+      if (neuralRanked && neuralRanked.length > 0) {
+        const scoreMap = new Map(neuralRanked.map((r) => [r.id, r.score]));
+        combined = combined.map((c) => {
+          const crossScore = scoreMap.get(c.id);
+          if (crossScore === undefined) return c;
+          return {
+            ...c,
+            score: Number((crossScore * 0.65 + c.score * 0.35).toFixed(4)),
+          };
+        });
+      }
       combined = await this.reranker.rerank(query, combined);
     }
 
     return combined.filter((c) => c.score >= minScore).slice(0, topK);
   }
 
-  /**
-   * Execute standard non-streaming RAG query.
-   */
-  async query(dto: RagQueryDto, organizationId?: string): Promise<RagQueryResponseDTO> {
-    const startTime = Date.now();
+  private async resolveSearchQuery(
+    rawQuery: string,
+    history: ConversationHistoryTurn[],
+    provider: ILLMProvider,
+    enableQueryRewrite?: boolean,
+  ): Promise<{ searchQuery: string; rewrittenQuery?: string }> {
+    if (!history.length || enableQueryRewrite === false) {
+      return { searchQuery: rawQuery };
+    }
 
-    // 1. Retrieve enriched chunks (hybrid semantic + keyword + reranking)
+    if (provider.providerName === 'mock') {
+      const rewritten = rewriteQueryWithHistoryFallback(history, rawQuery);
+      return rewritten !== rawQuery.trim()
+        ? { searchQuery: rewritten, rewrittenQuery: rewritten }
+        : { searchQuery: rawQuery };
+    }
+
+    try {
+      const rewriteCompletion = await provider.chatCompletion(
+        [
+          { role: 'system', content: QUERY_REWRITE_SYSTEM_PROMPT },
+          { role: 'user', content: formatQueryRewritePrompt(history, rawQuery) },
+        ],
+        { temperature: 0, maxTokens: 120 },
+      );
+      const candidate = rewriteCompletion.content.trim().replace(/^["']|["']$/g, '');
+      if (candidate && candidate.toLowerCase() !== rawQuery.trim().toLowerCase()) {
+        return { searchQuery: candidate, rewrittenQuery: candidate };
+      }
+      return { searchQuery: rawQuery };
+    } catch {
+      const fallback = rewriteQueryWithHistoryFallback(history, rawQuery);
+      return fallback !== rawQuery.trim()
+        ? { searchQuery: fallback, rewrittenQuery: fallback }
+        : { searchQuery: rawQuery };
+    }
+  }
+
+  private async prepareRagTurn(
+    dto: RagQueryDto,
+    organizationId?: string,
+    userId?: string,
+  ): Promise<{
+    provider: ILLMProvider;
+    conversationId?: string;
+    rewrittenQuery?: string;
+    citations: RagCitationDTO[];
+    messages: ChatMessage[];
+  }> {
+    const provider = this.resolveLLMProvider(dto.llmConfig);
+
+    const { conversationId, history } = await this.conversations.resolveOrCreate({
+      conversationId: dto.conversationId,
+      persistConversation: dto.persistConversation,
+      knowledgeBaseId: dto.knowledgeBaseId,
+      organizationId,
+      userId,
+      initialQuery: dto.query,
+      inlineHistory: dto.history,
+    });
+
+    const { searchQuery, rewrittenQuery } = await this.resolveSearchQuery(
+      dto.query,
+      history,
+      provider,
+      dto.enableQueryRewrite,
+    );
+
     const chunks = await this.retrieveChunks(
       dto.knowledgeBaseId,
-      dto.query,
+      searchQuery,
       dto.topK,
       dto.minScore,
       {
@@ -418,16 +501,33 @@ export class RagService {
       },
     );
 
-    // 2. Build structured prompt context and citations
     const { contextText, citations } = this.contextBuilder.build(chunks);
-
-    // 3. Execute LLM completion (surface real provider errors instead of silently mocking)
     const messages: ChatMessage[] = [
       { role: 'system', content: RAG_SYSTEM_PROMPT },
+      ...history.slice(-6).map((turn) => ({ role: turn.role, content: turn.content })),
       { role: 'user', content: formatRagUserMessage(dto.query, contextText) },
     ];
 
-    const provider = this.resolveLLMProvider(dto.llmConfig);
+    return {
+      provider,
+      conversationId,
+      rewrittenQuery,
+      citations: citations as RagCitationDTO[],
+      messages,
+    };
+  }
+
+  /**
+   * Execute standard non-streaming RAG query with multi-turn memory & groundedness scoring.
+   */
+  async query(
+    dto: RagQueryDto,
+    organizationId?: string,
+    userId?: string,
+  ): Promise<RagQueryResponseDTO> {
+    const startTime = Date.now();
+    const { provider, conversationId, rewrittenQuery, citations, messages } =
+      await this.prepareRagTurn(dto, organizationId, userId);
 
     try {
       const completion = await provider.chatCompletion(messages, {
@@ -435,10 +535,26 @@ export class RagService {
         maxTokens: 1000,
       });
 
+      const latencyMs = Date.now() - startTime;
+      const groundednessScore = computeGroundednessScore(completion.content, citations);
+
+      await this.conversations.appendTurn({
+        conversationId,
+        userQuery: dto.query,
+        rewrittenQuery,
+        assistantAnswer: completion.content,
+        citations,
+        groundednessScore,
+        latencyMs,
+      });
+
       return {
         answer: completion.content,
-        citations: citations as RagCitationDTO[],
-        latencyMs: Date.now() - startTime,
+        citations,
+        latencyMs,
+        conversationId,
+        rewrittenQuery,
+        groundednessScore,
         tokensUsed: completion.usage,
         knowledgeBaseId: dto.knowledgeBaseId,
       };
@@ -456,53 +572,32 @@ export class RagService {
   async *streamQuery(
     dto: RagQueryDto,
     organizationId?: string,
+    userId?: string,
   ): AsyncIterable<RagStreamEvent> {
     const startTime = Date.now();
 
-    // 1. Retrieve chunks (hybrid semantic + keyword + reranking)
-    const chunks = await this.retrieveChunks(
-      dto.knowledgeBaseId,
-      dto.query,
-      dto.topK,
-      dto.minScore,
-      {
-        enableHybrid: dto.enableHybrid,
-        enableReranking: dto.enableReranking,
-        documentIds: dto.documentIds,
-        organizationId,
-      },
-    );
-
-    // 2. Build context & citations
-    const { contextText, citations } = this.contextBuilder.build(chunks);
-
-    // Immediately send citations to client so UI can render source chips
-    yield {
-      type: 'citations',
-      citations: citations as RagCitationDTO[],
-    };
-
-    // 3. Stream tokens from LLM and surface provider errors to the UI
-    const messages: ChatMessage[] = [
-      { role: 'system', content: RAG_SYSTEM_PROMPT },
-      { role: 'user', content: formatRagUserMessage(dto.query, contextText) },
-    ];
-
-    let provider: ILLMProvider;
+    let prepared: Awaited<ReturnType<RagService['prepareRagTurn']>>;
     try {
-      provider = this.resolveLLMProvider(dto.llmConfig);
-    } catch (configErr) {
-      const message = configErr instanceof Error ? configErr.message : 'Invalid LLM configuration';
+      prepared = await this.prepareRagTurn(dto, organizationId, userId);
+    } catch (prepErr) {
+      const message = prepErr instanceof Error ? prepErr.message : 'Invalid RAG configuration';
       this.logger.warn(message);
       yield { type: 'error', message };
       return;
     }
 
+    const { provider, conversationId, rewrittenQuery, citations, messages } = prepared;
+
+    yield { type: 'meta', conversationId, rewrittenQuery };
+    yield { type: 'citations', citations };
+
+    let fullAnswer = '';
     try {
       for await (const token of provider.streamChatCompletion(messages, {
         temperature: 0.2,
         maxTokens: 1000,
       })) {
+        fullAnswer += token;
         yield { type: 'token', token };
       }
     } catch (streamErr) {
@@ -513,6 +608,18 @@ export class RagService {
     }
 
     const latencyMs = Date.now() - startTime;
-    yield { type: 'done', latencyMs };
+    const groundednessScore = computeGroundednessScore(fullAnswer, citations);
+
+    await this.conversations.appendTurn({
+      conversationId,
+      userQuery: dto.query,
+      rewrittenQuery,
+      assistantAnswer: fullAnswer,
+      citations,
+      groundednessScore,
+      latencyMs,
+    });
+
+    yield { type: 'done', latencyMs, conversationId, groundednessScore };
   }
 }

@@ -58,3 +58,24 @@ class SearchResponse(BaseModel):
     knowledge_base_id: str
     results: List[SearchResultItem]
 
+
+class RerankDocument(BaseModel):
+    id: str
+    content: str
+    score: float = 0.0
+
+
+class RerankRequest(BaseModel):
+    query: str
+    documents: List[RerankDocument]
+    top_n: Optional[int] = None
+
+
+class RerankResultItem(BaseModel):
+    id: str
+    score: float
+
+
+class RerankResponse(BaseModel):
+    results: List[RerankResultItem]
+

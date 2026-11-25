@@ -1,6 +1,16 @@
 import * as React from 'react';
-import { RagCitationDTO, RagQueryRequestDTO, UserLLMConfigDTO } from '@knowly/shared';
-import { streamRag } from '@/lib/api-client';
+import {
+  ConversationDTO,
+  RagCitationDTO,
+  RagQueryRequestDTO,
+  UserLLMConfigDTO,
+} from '@knowly/shared';
+import {
+  deleteConversation,
+  fetchConversation,
+  fetchConversations,
+  streamRag,
+} from '@/lib/api-client';
 import { StudioChatMessage } from '@/components/studio/studio-config';
 
 const LLM_STORAGE_KEY = 'knowly_user_llm_config';
@@ -12,10 +22,15 @@ const DEFAULT_LLM_CONFIG: UserLLMConfigDTO = {
 };
 
 /**
- * Manages RAG query streaming, hybrid/topK parameters, and client-side LLM provider settings.
+ * Manages persisted multi-turn RAG conversations, streaming queries,
+ * hybrid/topK parameters, and client-side LLM provider settings.
  */
 export function useRagChat(onCitationsReceived?: (citations: RagCitationDTO[]) => void) {
   const [messages, setMessages] = React.useState<StudioChatMessage[]>([]);
+  const [conversations, setConversations] = React.useState<ConversationDTO[]>([]);
+  const [activeConversationId, setActiveConversationId] = React.useState<string | undefined>(
+    undefined,
+  );
   const [isStreaming, setIsStreaming] = React.useState(false);
   const [topK, setTopK] = React.useState<number>(5);
   const [enableHybrid, setEnableHybrid] = React.useState<boolean>(true);
@@ -33,6 +48,58 @@ export function useRagChat(onCitationsReceived?: (citations: RagCitationDTO[]) =
     } catch {
       // Ignore localStorage errors
     }
+  }, []);
+
+  const loadConversations = React.useCallback(async (knowledgeBaseId: string) => {
+    if (!knowledgeBaseId) {
+      setConversations([]);
+      return;
+    }
+    const list = await fetchConversations(knowledgeBaseId);
+    setConversations(list);
+  }, []);
+
+  const selectConversation = React.useCallback(async (conversationId: string) => {
+    if (!conversationId) {
+      setActiveConversationId(undefined);
+      setMessages([]);
+      return;
+    }
+    const conv = await fetchConversation(conversationId);
+    if (!conv) return;
+    setActiveConversationId(conv.id);
+    setMessages(
+      (conv.messages ?? []).map((m) => ({
+        id: m.id,
+        role: m.role,
+        content: m.content,
+        rewrittenQuery: m.rewrittenQuery,
+        citations: m.citations,
+        groundednessScore: m.groundednessScore,
+        latencyMs: m.latencyMs,
+        isStreaming: false,
+      })),
+    );
+  }, []);
+
+  const removeConversation = React.useCallback(
+    async (conversationId: string) => {
+      const ok = await deleteConversation(conversationId);
+      if (ok) {
+        setConversations((prev) => prev.filter((c) => c.id !== conversationId));
+        if (activeConversationId === conversationId) {
+          setActiveConversationId(undefined);
+          setMessages([]);
+        }
+      }
+      return ok;
+    },
+    [activeConversationId],
+  );
+
+  const startNewChat = React.useCallback(() => {
+    setActiveConversationId(undefined);
+    setMessages([]);
   }, []);
 
   const saveLlmConfig = React.useCallback((nextConfig: UserLLMConfigDTO): boolean => {
@@ -60,7 +127,7 @@ export function useRagChat(onCitationsReceived?: (citations: RagCitationDTO[]) =
   }, []);
 
   const sendQuery = React.useCallback(
-    async (knowledgeBaseId: string, rawQuery: string) => {
+    async (knowledgeBaseId: string, rawQuery: string, documentIds?: string[]) => {
       const query = rawQuery.trim();
       if (!query || !knowledgeBaseId || isStreaming) return;
 
@@ -86,10 +153,26 @@ export function useRagChat(onCitationsReceived?: (citations: RagCitationDTO[]) =
         stream: true,
         enableHybrid,
         enableReranking: true,
+        enableQueryRewrite: true,
+        conversationId: activeConversationId,
+        persistConversation: true,
+        ...(documentIds && documentIds.length > 0 ? { documentIds } : {}),
         llmConfig: shouldAttachConfig ? llmConfig : undefined,
       };
 
       await streamRag(req, {
+        onMeta: (meta) => {
+          if (meta.conversationId) {
+            setActiveConversationId(meta.conversationId);
+          }
+          if (meta.rewrittenQuery) {
+            setMessages((prev) =>
+              prev.map((msg) =>
+                msg.id === userMsgId ? { ...msg, rewrittenQuery: meta.rewrittenQuery } : msg,
+              ),
+            );
+          }
+        },
         onToken: (token: string) => {
           setMessages((prev) =>
             prev.map((msg) =>
@@ -105,13 +188,21 @@ export function useRagChat(onCitationsReceived?: (citations: RagCitationDTO[]) =
             onCitationsReceived(citations);
           }
         },
-        onDone: (latencyMs: number) => {
+        onDone: (latencyMs: number, meta) => {
           setMessages((prev) =>
             prev.map((msg) =>
-              msg.id === botMsgId ? { ...msg, latencyMs, isStreaming: false } : msg,
+              msg.id === botMsgId
+                ? {
+                    ...msg,
+                    latencyMs,
+                    groundednessScore: meta?.groundednessScore,
+                    isStreaming: false,
+                  }
+                : msg,
             ),
           );
           setIsStreaming(false);
+          void loadConversations(knowledgeBaseId);
         },
         onError: (err: string) => {
           setMessages((prev) =>
@@ -130,13 +221,21 @@ export function useRagChat(onCitationsReceived?: (citations: RagCitationDTO[]) =
         },
       });
     },
-    [isStreaming, llmConfig, topK, enableHybrid, onCitationsReceived],
+    [
+      isStreaming,
+      llmConfig,
+      topK,
+      enableHybrid,
+      activeConversationId,
+      onCitationsReceived,
+      loadConversations,
+    ],
   );
-
-  const clearChat = React.useCallback(() => setMessages([]), []);
 
   return {
     messages,
+    conversations,
+    activeConversationId,
     isStreaming,
     topK,
     setTopK,
@@ -144,10 +243,12 @@ export function useRagChat(onCitationsReceived?: (citations: RagCitationDTO[]) =
     setEnableHybrid,
     llmConfig,
     setLlmConfig,
+    loadConversations,
+    selectConversation,
+    removeConversation,
+    startNewChat,
     saveLlmConfig,
     resetLlmConfig,
     sendQuery,
-    clearChat,
   };
 }
-

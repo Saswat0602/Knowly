@@ -8,10 +8,14 @@ from app.schemas.rag import (
     SearchResultItem,
     EmbedRequest,
     EmbedResponse,
+    RerankRequest,
+    RerankResponse,
+    RerankResultItem,
 )
 from app.services.extractor import DocumentExtractor
 from app.services.chunker import TextChunker
 from app.services.chroma_service import chroma_service
+from app.services.reranker_service import reranker_service
 
 router = APIRouter()
 
@@ -105,6 +109,19 @@ async def search_vectors(query: SearchQuery):
         query=query.query,
         knowledge_base_id=query.knowledge_base_id,
         results=items
+    )
+
+
+@router.post("/rerank", response_model=RerankResponse)
+async def rerank_chunks(request: RerankRequest):
+    """Cross-encoder neural reranking of retrieved chunks."""
+    ranked = reranker_service.rerank(
+        query=request.query,
+        documents=[d.model_dump() for d in request.documents],
+        top_n=request.top_n,
+    )
+    return RerankResponse(
+        results=[RerankResultItem(id=r["id"], score=r["score"]) for r in ranked]
     )
 
 

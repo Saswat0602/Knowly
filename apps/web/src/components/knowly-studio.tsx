@@ -20,7 +20,7 @@ interface KnowlyStudioProps {
 
 /**
  * Top-level Knowly Studio orchestrator composing workspace auth,
- * knowledge base management, hybrid RAG chat, and source citation inspection.
+ * knowledge base management, multi-turn hybrid RAG chat, and source inspection.
  */
 export function KnowlyStudio({ initialKbs }: KnowlyStudioProps) {
   const [showInspector, setShowInspector] = React.useState(true);
@@ -47,11 +47,19 @@ export function KnowlyStudio({ initialKbs }: KnowlyStudioProps) {
 
   const ragState = useRagChat(handleCitationsReceived);
 
+  React.useEffect(() => {
+    ragState.startNewChat();
+    setActiveCitation(null);
+    if (kbState.selectedKbId) {
+      void ragState.loadConversations(kbState.selectedKbId);
+    }
+  }, [kbState.selectedKbId, ragState.loadConversations, ragState.startNewChat]);
+
   const handleSessionChange = React.useCallback(async () => {
     await kbState.reloadKnowledgeBases();
-    ragState.clearChat();
+    ragState.startNewChat();
     setActiveCitation(null);
-  }, [kbState.reloadKnowledgeBases, ragState.clearChat]);
+  }, [kbState.reloadKnowledgeBases, ragState.startNewChat]);
 
   const authState = useWorkspaceAuth(handleSessionChange);
 
@@ -77,7 +85,7 @@ export function KnowlyStudio({ initialKbs }: KnowlyStudioProps) {
   const handleDeleteKb = async () => {
     const ok = await kbState.removeKb();
     if (ok) {
-      ragState.clearChat();
+      ragState.startNewChat();
       setActiveCitation(null);
     }
     return ok;
@@ -121,6 +129,7 @@ export function KnowlyStudio({ initialKbs }: KnowlyStudioProps) {
           documents={kbState.documents}
           isLoadingDocs={kbState.isLoadingDocs}
           selectedDocId={kbState.selectedDocId}
+          scopedDocIds={kbState.scopedDocIds}
           isUploading={kbState.isUploading}
           uploadStatus={kbState.uploadStatus}
           onSelectKb={kbState.setSelectedKbId}
@@ -130,6 +139,8 @@ export function KnowlyStudio({ initialKbs }: KnowlyStudioProps) {
           onUploadFile={kbState.uploadFile}
           onRefreshDocs={() => kbState.selectedKbId && void kbState.loadDocuments(kbState.selectedKbId)}
           onInspectDoc={handleInspectDoc}
+          onToggleDocScope={kbState.toggleDocScope}
+          onClearDocScope={kbState.clearDocScope}
           onRetryDoc={(docId) => void kbState.retryDoc(docId)}
           onDeleteDoc={kbState.removeDoc}
         />
@@ -137,15 +148,24 @@ export function KnowlyStudio({ initialKbs }: KnowlyStudioProps) {
         <RagChatPanel
           activeKb={activeKb}
           selectedKbId={kbState.selectedKbId}
+          scopedDocCount={kbState.scopedDocIds.length}
           messages={ragState.messages}
+          conversations={ragState.conversations}
+          activeConversationId={ragState.activeConversationId}
           isStreaming={ragState.isStreaming}
           topK={ragState.topK}
           enableHybrid={ragState.enableHybrid}
           activeCitation={activeCitation}
           onChangeTopK={ragState.setTopK}
           onToggleHybrid={() => ragState.setEnableHybrid(!ragState.enableHybrid)}
-          onClearChat={ragState.clearChat}
-          onSendQuery={(q) => ragState.sendQuery(kbState.selectedKbId, q)}
+          onClearDocScope={kbState.clearDocScope}
+          onSelectConversation={(id) => void ragState.selectConversation(id)}
+          onDeleteConversation={(id) => void ragState.removeConversation(id)}
+          onNewChat={() => {
+            ragState.startNewChat();
+            setActiveCitation(null);
+          }}
+          onSendQuery={(q) => ragState.sendQuery(kbState.selectedKbId, q, kbState.scopedDocIds)}
           onSelectCitation={handleSelectCitation}
         />
 

@@ -1,41 +1,54 @@
 'use client';
 
 import * as React from 'react';
-import { KnowledgeBaseDTO, RagCitationDTO } from '@knowly/shared';
+import { ConversationDTO, KnowledgeBaseDTO, RagCitationDTO } from '@knowly/shared';
 import { Button, Select } from '@knowly/ui';
-import { ArrowRight, Bot, Send, Sparkles, User } from 'lucide-react';
+import { ArrowRight, Bot, MessageSquarePlus, Send, Sparkles, Trash2, User } from 'lucide-react';
 import { QUICK_PROMPTS, StudioChatMessage } from './studio-config';
 
 interface RagChatPanelProps {
   activeKb?: KnowledgeBaseDTO;
   selectedKbId: string;
+  scopedDocCount: number;
   messages: StudioChatMessage[];
+  conversations: ConversationDTO[];
+  activeConversationId?: string;
   isStreaming: boolean;
   topK: number;
   enableHybrid: boolean;
   activeCitation: RagCitationDTO | null;
   onChangeTopK: (k: number) => void;
   onToggleHybrid: () => void;
-  onClearChat: () => void;
+  onClearDocScope: () => void;
+  onSelectConversation: (conversationId: string) => void;
+  onDeleteConversation: (conversationId: string) => void;
+  onNewChat: () => void;
   onSendQuery: (query: string) => Promise<void>;
   onSelectCitation: (citation: RagCitationDTO) => void;
 }
 
 /**
- * Center column containing Hybrid/Top-K retrieval controls, suggested queries,
- * streaming RAG response feed with clickable citations, and prompt composer.
+ * Center column containing persisted conversation switcher, document-scope indicator,
+ * Hybrid/Top-K retrieval controls, streaming RAG feed with query-rewrite & groundedness
+ * metadata, and prompt composer.
  */
 export function RagChatPanel({
   activeKb,
   selectedKbId,
+  scopedDocCount,
   messages,
+  conversations,
+  activeConversationId,
   isStreaming,
   topK,
   enableHybrid,
   activeCitation,
   onChangeTopK,
   onToggleHybrid,
-  onClearChat,
+  onClearDocScope,
+  onSelectConversation,
+  onDeleteConversation,
+  onNewChat,
   onSendQuery,
   onSelectCitation,
 }: RagChatPanelProps) {
@@ -106,15 +119,54 @@ export function RagChatPanel({
 
   return (
     <main className="flex-1 min-w-0 flex flex-col bg-[#090A0F]">
-      <div className="px-4 sm:px-6 py-2 border-b border-zinc-800 bg-[#0C0E14]/60 flex items-center justify-between text-xs">
+      <div className="px-4 sm:px-6 py-2 border-b border-zinc-800 bg-[#0C0E14]/60 flex flex-wrap items-center justify-between gap-2 text-xs">
         <div className="flex items-center gap-2 text-xs min-w-0">
-          <span className="text-zinc-500 font-medium shrink-0">Knowledge Scope:</span>
-          <span className="text-zinc-200 font-medium truncate max-w-[280px]">
+          <span className="text-zinc-500 font-medium shrink-0">Scope:</span>
+          <span className="text-zinc-200 font-medium truncate max-w-[180px]">
             {activeKb ? activeKb.name : 'Knowledge Base'}
           </span>
+          {scopedDocCount > 0 && (
+            <button
+              type="button"
+              onClick={onClearDocScope}
+              className="px-2 py-0.5 rounded bg-emerald-500/10 border border-emerald-500/30 text-[10px] font-mono text-emerald-400 hover:text-emerald-200 cursor-pointer shrink-0"
+              title="Click to reset to all documents"
+            >
+              {scopedDocCount} {scopedDocCount === 1 ? 'doc' : 'docs'} selected ×
+            </button>
+          )}
         </div>
 
-        <div className="flex items-center gap-3 shrink-0">
+        <div className="flex items-center gap-2.5 shrink-0">
+          {conversations.length > 0 && (
+            <div className="flex items-center gap-1">
+              <Select
+                selectSize="sm"
+                value={activeConversationId || ''}
+                onChange={(e) => onSelectConversation(e.target.value)}
+                className="w-auto max-w-[170px] bg-zinc-900 text-[11px]"
+                aria-label="Conversation history"
+              >
+                <option value="">New Chat</option>
+                {conversations.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.title} ({c.messageCount})
+                  </option>
+                ))}
+              </Select>
+              {activeConversationId && (
+                <button
+                  type="button"
+                  onClick={() => onDeleteConversation(activeConversationId)}
+                  className="p-1 text-zinc-500 hover:text-rose-400 cursor-pointer"
+                  title="Delete current conversation"
+                >
+                  <Trash2 className="h-3 w-3" />
+                </button>
+              )}
+            </div>
+          )}
+
           <button
             type="button"
             onClick={onToggleHybrid}
@@ -125,34 +177,34 @@ export function RagChatPanel({
             }`}
             title={
               enableHybrid
-                ? 'Hybrid Search: Semantic Vector + PostgreSQL Full-Text RRF'
-                : 'Vector-Only Semantic Search'
+                ? 'Hybrid Search: Semantic Vector + PostgreSQL Full-Text RRF + Cross-Encoder'
+                : 'Vector-Only Semantic Search + Cross-Encoder'
             }
           >
             {enableHybrid ? 'Hybrid RRF' : 'Vector Only'}
           </button>
 
-          <div className="flex items-center gap-1.5 text-zinc-400">
-            <span className="text-[11px]">Retrieval:</span>
-            <Select
-              selectSize="sm"
-              value={topK}
-              onChange={(e) => onChangeTopK(Number(e.target.value))}
-              className="w-auto bg-zinc-900"
-            >
-              <option value={3}>Top 3 chunks</option>
-              <option value={5}>Top 5 chunks</option>
-              <option value={8}>Top 8 chunks</option>
-            </Select>
-          </div>
+          <Select
+            selectSize="sm"
+            value={topK}
+            onChange={(e) => onChangeTopK(Number(e.target.value))}
+            className="w-auto bg-zinc-900"
+            aria-label="Top K chunks"
+          >
+            <option value={3}>Top 3 chunks</option>
+            <option value={5}>Top 5 chunks</option>
+            <option value={8}>Top 8 chunks</option>
+          </Select>
 
-          {messages.length > 0 && (
+          {(messages.length > 0 || activeConversationId) && (
             <button
               type="button"
-              onClick={onClearChat}
-              className="text-[11px] text-zinc-500 hover:text-zinc-300 transition-colors cursor-pointer"
+              onClick={onNewChat}
+              className="flex items-center gap-1 text-[11px] text-zinc-400 hover:text-white transition-colors cursor-pointer"
+              title="Start new conversation"
             >
-              Clear Chat
+              <MessageSquarePlus className="h-3 w-3" />
+              <span>New</span>
             </button>
           )}
         </div>
@@ -170,8 +222,8 @@ export function RagChatPanel({
                   Ask anything across your Knowledge Base
                 </h3>
                 <p className="text-xs text-zinc-400 max-w-lg mx-auto leading-relaxed">
-                  Queries combine semantic vector search with PostgreSQL full-text RRF, matched
-                  against your indexed document chunks with verifiable citations.
+                  Multi-turn retrieval with contextual query rewriting, hybrid RRF search, neural
+                  cross-encoder reranking, and strict grounded citations.
                 </p>
               </div>
 
@@ -216,8 +268,15 @@ export function RagChatPanel({
                   }`}
                 >
                   {msg.role === 'user' ? (
-                    <div className="text-sm font-medium whitespace-pre-wrap leading-relaxed">
-                      {msg.content}
+                    <div className="space-y-1.5">
+                      <div className="text-sm font-medium whitespace-pre-wrap leading-relaxed">
+                        {msg.content}
+                      </div>
+                      {msg.rewrittenQuery && (
+                        <div className="text-[10px] font-mono text-zinc-400 border-t border-zinc-700/60 pt-1">
+                          Searched: {msg.rewrittenQuery}
+                        </div>
+                      )}
                     </div>
                   ) : (
                     <>
@@ -253,7 +312,17 @@ export function RagChatPanel({
                         <div className="flex items-center gap-2 pt-1 text-[10px] text-zinc-500 font-mono">
                           <span>Synthesized in {msg.latencyMs}ms</span>
                           <span>·</span>
-                          <span>Strictly grounded</span>
+                          <span
+                            className={
+                              (msg.groundednessScore ?? 1) >= 0.7
+                                ? 'text-emerald-400'
+                                : 'text-amber-400'
+                            }
+                          >
+                            {msg.groundednessScore !== undefined
+                              ? `${Math.round(msg.groundednessScore * 100)}% Grounded`
+                              : 'Strictly grounded'}
+                          </span>
                         </div>
                       )}
                     </>
@@ -279,7 +348,13 @@ export function RagChatPanel({
               value={inputQuery}
               onChange={(e) => setInputQuery(e.target.value)}
               onKeyDown={handleKeyDown}
-              placeholder={`Ask a question about ${activeKb ? `"${activeKb.name}"` : 'your documents'}...`}
+              placeholder={`Ask a question about ${
+                scopedDocCount > 0
+                  ? `${scopedDocCount} selected document(s)`
+                  : activeKb
+                    ? `"${activeKb.name}"`
+                    : 'your documents'
+              }...`}
               rows={2}
               disabled={isStreaming || !selectedKbId}
               className="w-full bg-transparent px-4 py-3 text-sm text-zinc-100 placeholder-zinc-500 resize-none focus:outline-none"
@@ -312,4 +387,3 @@ export function RagChatPanel({
     </main>
   );
 }
-

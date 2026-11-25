@@ -4,7 +4,9 @@ export interface StudioChatMessage {
   id: string;
   role: 'user' | 'assistant';
   content: string;
+  rewrittenQuery?: string;
   citations?: RagCitationDTO[];
+  groundednessScore?: number;
   latencyMs?: number;
   isStreaming?: boolean;
 }

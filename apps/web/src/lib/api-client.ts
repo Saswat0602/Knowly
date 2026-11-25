@@ -8,6 +8,7 @@ import {
   RagCitationDTO,
   RagStreamEvent,
   AuthSessionDTO,
+  ConversationDTO,
 } from '@knowly/shared';
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000/api/v1';
@@ -258,12 +259,54 @@ export async function queryRag(req: RagQueryRequestDTO): Promise<RagQueryRespons
   }
 }
 
+export async function fetchConversations(kbId: string): Promise<ConversationDTO[]> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/rag/conversations?knowledgeBaseId=${kbId}`, {
+      cache: 'no-store',
+      headers: { ...getAuthHeaders() },
+    });
+    if (!res.ok) return [];
+    return (await res.json()) as ConversationDTO[];
+  } catch {
+    return [];
+  }
+}
+
+export async function fetchConversation(id: string): Promise<ConversationDTO | null> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/rag/conversations/${id}`, {
+      cache: 'no-store',
+      headers: { ...getAuthHeaders() },
+    });
+    if (!res.ok) return null;
+    return (await res.json()) as ConversationDTO;
+  } catch {
+    return null;
+  }
+}
+
+export async function deleteConversation(id: string): Promise<boolean> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/rag/conversations/${id}`, {
+      method: 'DELETE',
+      headers: { ...getAuthHeaders() },
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
 export async function streamRag(
   req: RagQueryRequestDTO,
   callbacks: {
+    onMeta?: (meta: { conversationId?: string; rewrittenQuery?: string }) => void;
     onToken: (token: string) => void;
     onCitations: (citations: RagCitationDTO[]) => void;
-    onDone: (latencyMs: number) => void;
+    onDone: (
+      latencyMs: number,
+      meta?: { conversationId?: string; groundednessScore?: number },
+    ) => void;
     onError: (err: string) => void;
   },
 ): Promise<void> {
@@ -297,12 +340,20 @@ export async function streamRag(
         const jsonStr = trimmed.replace(/^data:\s*/, '');
         try {
           const event = JSON.parse(jsonStr) as RagStreamEvent;
-          if (event.type === 'token') {
+          if (event.type === 'meta') {
+            callbacks.onMeta?.({
+              conversationId: event.conversationId,
+              rewrittenQuery: event.rewrittenQuery,
+            });
+          } else if (event.type === 'token') {
             callbacks.onToken(event.token);
           } else if (event.type === 'citations') {
             callbacks.onCitations(event.citations);
           } else if (event.type === 'done') {
-            callbacks.onDone(event.latencyMs);
+            callbacks.onDone(event.latencyMs, {
+              conversationId: event.conversationId,
+              groundednessScore: event.groundednessScore,
+            });
           } else if (event.type === 'error') {
             callbacks.onError(event.message);
           }
