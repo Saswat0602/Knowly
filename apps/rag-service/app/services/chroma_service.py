@@ -1,10 +1,12 @@
 import chromadb
+from chromadb.utils import embedding_functions
 from typing import List, Dict, Any, Optional
 from app.core.config import settings
 from app.schemas.rag import ChunkItem
 
 class ChromaService:
     def __init__(self):
+        self.embedding_fn = embedding_functions.DefaultEmbeddingFunction()
         try:
             self.client = chromadb.HttpClient(
                 host=settings.CHROMA_HOST,
@@ -14,20 +16,29 @@ class ChromaService:
             # Fallback to in-memory client if Chroma server isn't up yet
             self.client = chromadb.Client()
 
+    def embed_texts(self, texts: List[str]) -> List[List[float]]:
+        """Generate 384-dim embeddings locally using Chroma's default all-MiniLM-L6-v2 model."""
+        if not texts:
+            return []
+        raw_embeddings = self.embedding_fn(texts)
+        return [[float(x) for x in vec] for vec in raw_embeddings]
+
     def get_collection(self, knowledge_base_id: str):
         collection_name = f"kb_{knowledge_base_id.replace('-', '_')}"
         return self.client.get_or_create_collection(
             name=collection_name,
+            embedding_function=self.embedding_fn,
             metadata={"knowledge_base_id": knowledge_base_id, "hnsw:space": "cosine"}
         )
 
-    def add_chunks(self, knowledge_base_id: str, chunks: List[ChunkItem]):
+    def add_chunks(self, knowledge_base_id: str, chunks: List[ChunkItem]) -> List[List[float]]:
         if not chunks:
-            return
+            return []
 
         collection = self.get_collection(knowledge_base_id)
         ids = [f"{c.metadata.document_id}_chunk_{c.metadata.chunk_index}" for c in chunks]
         documents = [c.content for c in chunks]
+        embeddings = self.embed_texts(documents)
         metadatas = [
             {
                 "document_id": c.metadata.document_id,
@@ -42,8 +53,10 @@ class ChromaService:
         collection.upsert(
             ids=ids,
             documents=documents,
+            embeddings=embeddings,
             metadatas=metadatas
         )
+        return embeddings
 
     def delete_document_chunks(self, knowledge_base_id: str, document_id: str) -> int:
         """Delete all indexed vector chunks belonging to a document from ChromaDB."""
@@ -62,16 +75,37 @@ class ChromaService:
         collection.delete(where={"document_id": document_id})
         return len(existing_ids)
 
-    def query(self, knowledge_base_id: str, query_text: str, top_k: int = 5) -> List[Dict[str, Any]]:
+    def delete_collection(self, knowledge_base_id: str) -> bool:
+        """Delete an entire ChromaDB collection belonging to a Knowledge Base."""
+        collection_name = f"kb_{knowledge_base_id.replace('-', '_')}"
+        try:
+            self.client.delete_collection(name=collection_name)
+            return True
+        except Exception:
+            return False
+
+    def query(
+        self,
+        knowledge_base_id: str,
+        query_text: str,
+        top_k: int = 5,
+        document_ids: Optional[List[str]] = None,
+    ) -> List[Dict[str, Any]]:
         collection = self.get_collection(knowledge_base_id)
         count = collection.count()
         if count == 0:
             return []
 
         n_results = max(1, min(top_k, count))
+        where_filter = (
+            {"document_id": {"$in": document_ids}}
+            if document_ids and len(document_ids) > 0
+            else None
+        )
         results = collection.query(
             query_texts=[query_text],
             n_results=n_results,
+            where=where_filter,
             include=["documents", "metadatas", "distances"]
         )
 

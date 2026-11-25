@@ -11,6 +11,7 @@
     "clean": "rimraf dist"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1176.0",
     "@knowly/ai-core": "workspace:*",
     "@knowly/config": "workspace:*",
     "@knowly/database": "workspace:*",
@@ -27,4 +28,3 @@
     "typescript": "^5.8.2"
   }
 }
-

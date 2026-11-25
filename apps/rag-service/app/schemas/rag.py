@@ -11,6 +11,16 @@ class ChunkMetadata(BaseModel):
 class ChunkItem(BaseModel):
     content: str
     metadata: ChunkMetadata
+    embedding: Optional[List[float]] = None
+
+
+class EmbedRequest(BaseModel):
+    texts: List[str] = Field(min_length=1, max_length=64)
+
+
+class EmbedResponse(BaseModel):
+    embeddings: List[List[float]]
+    dimensions: int
 
 class DocumentProcessRequest(BaseModel):
     document_id: str
@@ -35,6 +45,7 @@ class SearchQuery(BaseModel):
     knowledge_base_id: str
     query: str
     top_k: int = Field(default=5, ge=1, le=50)
+    document_ids: Optional[List[str]] = None
 
 class SearchResultItem(BaseModel):
     id: str

@@ -1,6 +1,7 @@
 import * as fs from 'fs/promises';
 import * as path from 'path';
 import { Worker, Job } from 'bullmq';
+import { S3Client, GetObjectCommand } from '@aws-sdk/client-s3';
 import {
   QueueName,
   DocumentIngestionJobData,
@@ -16,6 +17,32 @@ interface ProcessedChunk {
   tokenCount: number;
   pageNumber?: number;
   metadata: Record<string, unknown>;
+  embedding?: number[];
+}
+
+async function loadDocumentBytes(fileKey: string, baseUploadDir: string): Promise<Buffer> {
+  if (process.env.STORAGE_DRIVER === 's3') {
+    const endpoint = process.env.STORAGE_ENDPOINT || 'localhost';
+    const port = process.env.STORAGE_PORT || '9000';
+    const protocol = process.env.STORAGE_USE_SSL === 'true' ? 'https' : 'http';
+    const bucket = process.env.STORAGE_BUCKET || 'knowly-documents';
+    const client = new S3Client({
+      endpoint: `${protocol}://${endpoint}:${port}`,
+      region: process.env.STORAGE_REGION || 'us-east-1',
+      credentials: {
+        accessKeyId: process.env.STORAGE_ACCESS_KEY || 'minioadmin',
+        secretAccessKey: process.env.STORAGE_SECRET_KEY || 'minioadmin',
+      },
+      forcePathStyle: true,
+    });
+    const res = await client.send(new GetObjectCommand({ Bucket: bucket, Key: fileKey }));
+    if (!res.Body) throw new Error(`Empty S3 body for ${fileKey}`);
+    return Buffer.from(await res.Body.transformToByteArray());
+  }
+
+  const filePath = path.join(baseUploadDir, fileKey);
+  console.log(`[Worker] Reading file from disk: ${filePath}`);
+  return fs.readFile(filePath);
 }
 
 export function createDocumentIngestionWorker(redisConnection: {
@@ -48,10 +75,8 @@ export function createDocumentIngestionWorker(redisConnection: {
           data: { status: DocumentStatus.EXTRACTING, errorMessage: null },
         });
 
-        // Step 2: Read file from local storage
-        const filePath = path.join(baseUploadDir, fileKey);
-        console.log(`[Worker] Reading file from disk: ${filePath}`);
-        const fileBytes = await fs.readFile(filePath);
+        // Step 2: Read file from storage (S3/MinIO or local disk)
+        const fileBytes = await loadDocumentBytes(fileKey, baseUploadDir);
 
         let chunksToSave: ProcessedChunk[] = [];
         let usedPythonService = false;
@@ -84,6 +109,7 @@ export function createDocumentIngestionWorker(redisConnection: {
                   token_count: number;
                   [key: string]: unknown;
                 };
+                embedding?: number[];
               }>;
               collection_name: string;
             };
@@ -94,6 +120,7 @@ export function createDocumentIngestionWorker(redisConnection: {
               tokenCount: c.metadata.token_count,
               pageNumber: c.metadata.page_number,
               metadata: c.metadata,
+              embedding: c.embedding,
             }));
 
             usedPythonService = true;
@@ -150,7 +177,7 @@ export function createDocumentIngestionWorker(redisConnection: {
         await prisma.documentChunk.deleteMany({ where: { documentId } });
 
         for (const chunk of chunksToSave) {
-          await prisma.documentChunk.create({
+          const created = await prisma.documentChunk.create({
             data: {
               documentId,
               chunkIndex: chunk.chunkIndex,
@@ -160,6 +187,15 @@ export function createDocumentIngestionWorker(redisConnection: {
               metadata: chunk.metadata as object,
             },
           });
+
+          if (chunk.embedding && chunk.embedding.length === 384) {
+            const vectorLiteral = `[${chunk.embedding.join(',')}]`;
+            await prisma.$executeRaw`
+              UPDATE document_chunks
+              SET embedding = ${vectorLiteral}::vector
+              WHERE id = ${created.id}
+            `;
+          }
         }
 
         // Step 6: Mark document as INDEXED

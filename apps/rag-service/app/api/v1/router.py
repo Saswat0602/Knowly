@@ -6,6 +6,8 @@ from app.schemas.rag import (
     SearchQuery,
     SearchResponse,
     SearchResultItem,
+    EmbedRequest,
+    EmbedResponse,
 )
 from app.services.extractor import DocumentExtractor
 from app.services.chunker import TextChunker
@@ -53,8 +55,11 @@ async def process_document(request: DocumentProcessRequest):
         all_chunks.extend(chunks)
         chunk_counter += len(chunks)
 
-    # Step 3: Index into ChromaDB
-    chroma_service.add_chunks(request.knowledge_base_id, all_chunks)
+    # Step 3: Index into ChromaDB and attach 384-dim embeddings for pgvector sync
+    embeddings = chroma_service.add_chunks(request.knowledge_base_id, all_chunks)
+    for idx, chunk in enumerate(all_chunks):
+        if idx < len(embeddings):
+            chunk.embedding = embeddings[idx]
 
     total_tokens = sum(c.metadata.token_count for c in all_chunks)
     collection_name = f"kb_{request.knowledge_base_id.replace('-', '_')}"
@@ -69,13 +74,21 @@ async def process_document(request: DocumentProcessRequest):
         chunks=all_chunks,
     )
 
+@router.post("/embed", response_model=EmbedResponse)
+async def embed_texts(request: EmbedRequest):
+    """Generate 384-dim embeddings using the local sentence-transformer model."""
+    embeddings = chroma_service.embed_texts(request.texts)
+    dimensions = len(embeddings[0]) if embeddings else 384
+    return EmbedResponse(embeddings=embeddings, dimensions=dimensions)
+
 @router.post("/search", response_model=SearchResponse)
 async def search_vectors(query: SearchQuery):
     """Semantic vector search against ChromaDB collection."""
     results = chroma_service.query(
         knowledge_base_id=query.knowledge_base_id,
         query_text=query.query,
-        top_k=query.top_k
+        top_k=query.top_k,
+        document_ids=query.document_ids,
     )
 
     items = [
@@ -107,5 +120,15 @@ async def delete_document_vectors(knowledge_base_id: str, document_id: str):
         "knowledge_base_id": knowledge_base_id,
         "document_id": document_id,
         "deleted_chunks": deleted_count,
+    }
+
+
+@router.delete("/collections/{knowledge_base_id}")
+async def delete_collection(knowledge_base_id: str):
+    """Delete an entire ChromaDB collection for a knowledge base."""
+    deleted = chroma_service.delete_collection(knowledge_base_id)
+    return {
+        "status": "deleted" if deleted else "not_found",
+        "knowledge_base_id": knowledge_base_id,
     }
 
