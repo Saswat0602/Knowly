@@ -202,9 +202,6 @@ importers:
       '@knowly/database':
         specifier: workspace:*
         version: link:../../packages/database
-      '@knowly/rag':
-        specifier: workspace:*
-        version: link:../../packages/rag
       '@knowly/shared':
         specifier: workspace:*
         version: link:../../packages/shared
@@ -339,18 +336,12 @@ importers:
       '@aws-sdk/client-s3':
         specifier: ^3.1176.0
         version: 3.1176.0
-      '@knowly/ai-core':
-        specifier: workspace:*
-        version: link:../../packages/ai-core
       '@knowly/config':
         specifier: workspace:*
         version: link:../../packages/config
       '@knowly/database':
         specifier: workspace:*
         version: link:../../packages/database
-      '@knowly/rag':
-        specifier: workspace:*
-        version: link:../../packages/rag
       '@knowly/shared':
         specifier: workspace:*
         version: link:../../packages/shared
@@ -427,28 +418,6 @@ importers:
       prisma:
         specifier: ^6.4.1
         version: 6.19.3(typescript@5.9.3)
-      typescript:
-        specifier: ^5.8.2
-        version: 5.9.3
-
-  packages/rag:
-    dependencies:
-      '@knowly/ai-core':
-        specifier: workspace:*
-        version: link:../ai-core
-      '@knowly/database':
-        specifier: workspace:*
-        version: link:../database
-      '@knowly/shared':
-        specifier: workspace:*
-        version: link:../shared
-      zod:
-        specifier: ^3.24.2
-        version: 3.25.76
-    devDependencies:
-      '@knowly/config':
-        specifier: workspace:*
-        version: link:../config
       typescript:
         specifier: ^5.8.2
         version: 5.9.3

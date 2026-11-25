@@ -1,18 +1,7 @@
-import { RetrievedChunk } from '../retrieval';
+import { RetrievedChunk } from './retrieval.js';
 
 export interface IReranker {
   rerank(query: string, chunks: RetrievedChunk[], topN?: number): Promise<RetrievedChunk[]>;
-}
-
-export class PassThroughReranker implements IReranker {
-  async rerank(
-    _query: string,
-    chunks: RetrievedChunk[],
-    topN?: number,
-  ): Promise<RetrievedChunk[]> {
-    const sorted = [...chunks].sort((a, b) => b.score - a.score);
-    return topN !== undefined ? sorted.slice(0, topN) : sorted;
-  }
 }
 
 const STOP_WORDS = new Set([
@@ -23,7 +12,7 @@ const STOP_WORDS = new Set([
 
 /**
  * Deterministic lexical & phrase-match reranker that boosts chunks containing
- * exact query terms, identifiers, or multi-word phrases while preserving semantic rank.
+ * exact query terms, identifiers, or multi-word phrases alongside neural reranking.
  */
 export class LexicalBoostReranker implements IReranker {
   async rerank(
@@ -51,8 +40,7 @@ export class LexicalBoostReranker implements IReranker {
         for (const term of terms) {
           if (hay.includes(term)) matched++;
         }
-        const coverage = matched / terms.length;
-        lexicalBoost += coverage * 0.25;
+        lexicalBoost += (matched / terms.length) * 0.25;
       }
 
       if (normalizedQuery.length >= 6 && hay.includes(normalizedQuery)) {

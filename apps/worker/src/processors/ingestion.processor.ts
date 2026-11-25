@@ -6,10 +6,8 @@ import {
   QueueName,
   DocumentIngestionJobData,
   DocumentStatus,
-  DocumentFormat,
 } from '@knowly/shared';
 import { prisma } from '@knowly/database';
-import { RecursiveCharacterChunker } from '@knowly/rag';
 
 interface ProcessedChunk {
   chunkIndex: number;
@@ -45,135 +43,95 @@ async function loadDocumentBytes(fileKey: string, baseUploadDir: string): Promis
   return fs.readFile(filePath);
 }
 
+/**
+ * BullMQ worker orchestrating asynchronous document ingestion.
+ * Extraction (PDF/DOCX/OCR), chunking, embedding, and ChromaDB indexing
+ * are delegated exclusively to the Python RAG microservice to avoid duplicate logic.
+ */
 export function createDocumentIngestionWorker(redisConnection: {
   host: string;
   port: number;
   password?: string;
 }) {
-  const localChunker = new RecursiveCharacterChunker({ chunkSize: 800, chunkOverlap: 80 });
-  const rawRagUrl = (process.env.RAG_SERVICE_URL || 'http://localhost:8001').trim().replace(/\/+$/, '');
+  const rawRagUrl = (process.env.RAG_SERVICE_URL || 'http://localhost:8001')
+    .trim()
+    .replace(/\/+$/, '');
   const pythonServiceBaseUrl = rawRagUrl.endsWith('/api/v1')
     ? rawRagUrl.slice(0, -'/api/v1'.length)
     : rawRagUrl;
   const baseUploadDir =
-    process.env.STORAGE_LOCAL_DIR ||
-    path.resolve(process.cwd(), '../../data/uploads');
+    process.env.STORAGE_LOCAL_DIR || path.resolve(process.cwd(), '../../data/uploads');
 
   const worker = new Worker<DocumentIngestionJobData>(
     QueueName.DOCUMENT_INGESTION,
     async (job: Job<DocumentIngestionJobData>) => {
       const { documentId, knowledgeBaseId, fileKey, format, originalFilename } = job.data;
       console.log(`\n======================================================`);
-      console.log(`🤖 [Worker] Picked up Ingestion Job ${job.id}`);
-      console.log(`📄 Document: ${originalFilename} [ID: ${documentId}] (Format: ${format})`);
+      console.log(`[Worker] Picked up Ingestion Job ${job.id}`);
+      console.log(`Document: ${originalFilename} [ID: ${documentId}] (Format: ${format})`);
       console.log(`======================================================`);
 
       try {
-        // Step 1: Update status to EXTRACTING
         await prisma.document.update({
           where: { id: documentId },
           data: { status: DocumentStatus.EXTRACTING, errorMessage: null },
         });
 
-        // Step 2: Read file from storage (S3/MinIO or local disk)
         const fileBytes = await loadDocumentBytes(fileKey, baseUploadDir);
 
-        let chunksToSave: ProcessedChunk[] = [];
-        let usedPythonService = false;
-
-        // Step 3: Try Python RAG Service for extraction, chunking, and ChromaDB vector indexing
-        try {
-          console.log(`[Worker] Calling Python RAG service at: ${pythonServiceBaseUrl}/api/v1/process-document`);
-          const res = await fetch(`${pythonServiceBaseUrl}/api/v1/process-document`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              document_id: documentId,
-              knowledge_base_id: knowledgeBaseId,
-              filename: originalFilename,
-              file_bytes_base64: fileBytes.toString('base64'),
-              format,
-              chunk_size: 800,
-              chunk_overlap: 80,
-            }),
-            signal: AbortSignal.timeout(30000), // 30s timeout
-          });
-
-          if (res.ok) {
-            const data = (await res.json()) as {
-              chunks: Array<{
-                content: string;
-                metadata: {
-                  chunk_index: number;
-                  page_number?: number;
-                  token_count: number;
-                  [key: string]: unknown;
-                };
-                embedding?: number[];
-              }>;
-              collection_name: string;
-            };
-
-            chunksToSave = data.chunks.map((c) => ({
-              chunkIndex: c.metadata.chunk_index,
-              content: c.content,
-              tokenCount: c.metadata.token_count,
-              pageNumber: c.metadata.page_number,
-              metadata: c.metadata,
-              embedding: c.embedding,
-            }));
-
-            usedPythonService = true;
-            console.log(
-              `✅ [Worker] Python RAG service extracted & indexed ${chunksToSave.length} chunks in ChromaDB collection: ${data.collection_name}`,
-            );
-          } else {
-            console.warn(
-              `⚠️ [Worker] Python RAG service returned status ${res.status}. Falling back to internal chunker.`,
-            );
-          }
-        } catch (pyErr) {
-          console.warn(
-            `⚠️ [Worker] Python RAG service not reachable (${pyErr instanceof Error ? pyErr.message : pyErr}). Using fallback chunker.`,
-          );
-        }
-
-        // Fallback: Internal Text Extraction & Chunking
-        if (!usedPythonService) {
-          console.log(`[Worker] Extracting text with fallback parser...`);
-          let extractedText = '';
-
-          if (format === DocumentFormat.TXT || format === DocumentFormat.MARKDOWN) {
-            extractedText = fileBytes.toString('utf-8');
-          } else {
-            // If binary file and python is down, extract readable ASCII strings
-            extractedText = fileBytes.toString('utf-8').replace(/[^\x20-\x7E\t\n\r]/g, ' ');
-          }
-
-          // Step 4: Update status to CHUNKING
-          await prisma.document.update({
-            where: { id: documentId },
-            data: { status: DocumentStatus.CHUNKING },
-          });
-
-          const rawChunks = await localChunker.splitText(extractedText, { pageNumber: 1 });
-          chunksToSave = rawChunks.map((rc) => ({
-            chunkIndex: rc.chunkIndex,
-            content: rc.content,
-            tokenCount: rc.tokenCount,
-            pageNumber: rc.metadata.pageNumber ?? 1,
-            metadata: rc.metadata as unknown as Record<string, unknown>,
-          }));
-          console.log(`[Worker] Fallback chunker generated ${chunksToSave.length} chunks`);
-        }
-
-        // Step 5: Save chunks into PostgreSQL document_chunks table
-        await prisma.document.update({
-          where: { id: documentId },
-          data: { status: DocumentStatus.CHUNKING },
+        console.log(`[Worker] Sending to Python RAG service: ${pythonServiceBaseUrl}/api/v1/process-document`);
+        const res = await fetch(`${pythonServiceBaseUrl}/api/v1/process-document`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            document_id: documentId,
+            knowledge_base_id: knowledgeBaseId,
+            filename: originalFilename,
+            file_bytes_base64: fileBytes.toString('base64'),
+            format,
+            chunk_size: 800,
+            chunk_overlap: 80,
+          }),
+          signal: AbortSignal.timeout(60000),
         });
 
-        // Delete any old chunks for this document
+        if (!res.ok) {
+          const detail = await res.text();
+          throw new Error(`Python RAG service returned HTTP ${res.status}: ${detail}`);
+        }
+
+        const data = (await res.json()) as {
+          chunks: Array<{
+            content: string;
+            metadata: {
+              chunk_index: number;
+              page_number?: number;
+              token_count: number;
+              [key: string]: unknown;
+            };
+            embedding?: number[];
+          }>;
+          collection_name: string;
+        };
+
+        const chunksToSave: ProcessedChunk[] = data.chunks.map((c) => ({
+          chunkIndex: c.metadata.chunk_index,
+          content: c.content,
+          tokenCount: c.metadata.token_count,
+          pageNumber: c.metadata.page_number,
+          metadata: c.metadata,
+          embedding: c.embedding,
+        }));
+
+        console.log(
+          `[Worker] Python RAG service extracted & indexed ${chunksToSave.length} chunks in ChromaDB collection: ${data.collection_name}`,
+        );
+
+        await prisma.document.update({
+          where: { id: documentId },
+          data: { status: DocumentStatus.EMBEDDING },
+        });
+
         await prisma.documentChunk.deleteMany({ where: { documentId } });
 
         for (const chunk of chunksToSave) {
@@ -198,7 +156,6 @@ export function createDocumentIngestionWorker(redisConnection: {
           }
         }
 
-        // Step 6: Mark document as INDEXED
         const totalTokens = chunksToSave.reduce((acc, c) => acc + c.tokenCount, 0);
 
         await prisma.document.update({
@@ -209,18 +166,18 @@ export function createDocumentIngestionWorker(redisConnection: {
           },
         });
 
-        console.log(`🎉 [Worker] Ingestion COMPLETE for "${originalFilename}" [${documentId}]`);
-        console.log(`📊 Chunks Saved: ${chunksToSave.length} | Total Tokens: ~${totalTokens}\n`);
+        console.log(`[Worker] Ingestion COMPLETE for "${originalFilename}" [${documentId}]`);
+        console.log(`Chunks Saved: ${chunksToSave.length} | Total Tokens: ~${totalTokens}\n`);
 
         return {
           success: true,
           chunkCount: chunksToSave.length,
           totalTokens,
-          indexedInChroma: usedPythonService,
+          indexedInChroma: true,
         };
       } catch (error) {
         const errorMsg = error instanceof Error ? error.message : 'Unknown ingestion error';
-        console.error(`❌ [Worker] Failed processing document ${documentId}:`, error);
+        console.error(`[Worker] Failed processing document ${documentId}:`, error);
 
         await prisma.document.update({
           where: { id: documentId },

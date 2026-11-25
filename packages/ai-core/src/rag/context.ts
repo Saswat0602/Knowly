@@ -1,4 +1,4 @@
-import { RetrievedChunk } from '../retrieval';
+import { RetrievedChunk } from './retrieval.js';
 
 export interface SourceCitation {
   citationId: number;
@@ -14,11 +14,7 @@ export interface ContextWithCitations {
   citations: SourceCitation[];
 }
 
-export interface IContextBuilder {
-  build(chunks: RetrievedChunk[], maxTokens?: number): ContextWithCitations;
-}
-
-export class ContextBuilder implements IContextBuilder {
+export class ContextBuilder {
   build(chunks: RetrievedChunk[], maxTokens = 3000): ContextWithCitations {
     const citations: SourceCitation[] = [];
     const formattedBlocks: string[] = [];

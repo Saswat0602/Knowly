@@ -10,15 +10,15 @@ Knowly is a production-grade, multi-tenant AI Knowledge Platform architected as 
 Knowly/
 │
 ├── apps/
-│   ├── web/                  # Next.js 15 App Router frontend (Dashboard, KB Manager, Chat)
-│   ├── api/                  # NestJS backend (Auth, Knowledge Bases, API endpoints, BullMQ)
-│   └── worker/               # Background processing worker (BullMQ, Document extraction, Embeddings)
+│   ├── web/                  # Next.js 15 App Router frontend (Studio UI, KB Manager, Chat)
+│   ├── api/                  # NestJS backend (Auth, Knowledge Bases, Hybrid RAG API, BullMQ)
+│   ├── worker/               # Background BullMQ worker (Storage -> Python RAG -> pgvector)
+│   └── rag-service/          # Python FastAPI service (PDF/DOCX/OCR, chunking, embeddings, ChromaDB, FlashRank)
 │
 ├── packages/
-│   ├── database/             # Prisma schema, PostgreSQL + pgvector client
+│   ├── database/             # Prisma schema, migrations, PostgreSQL + pgvector client
 │   ├── shared/               # Shared DTO contracts, enums, types, and Zod schemas
-│   ├── ai-core/              # LLM provider abstractions, OpenAI client, prompt management
-│   ├── rag/                  # RAG pipeline: chunking, hybrid retrieval, reranker, citations
+│   ├── ai-core/              # LLM providers, prompts, groundedness guard, RRF fusion & citations
 │   ├── config/               # Base TypeScript configurations, environment schema validator
 │   └── ui/                   # Reusable UI component library (Tailwind CSS)
 │

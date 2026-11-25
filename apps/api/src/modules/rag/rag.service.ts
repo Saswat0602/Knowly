@@ -19,8 +19,6 @@ import {
   RetrievedChunk,
   fuseHybridResults,
   LexicalBoostReranker,
-} from '@knowly/rag';
-import {
   OpenAIProvider,
   OpenRouterProvider,
   MockAIProvider,

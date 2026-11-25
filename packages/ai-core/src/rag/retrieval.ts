@@ -9,18 +9,6 @@ export interface RetrievedChunk {
   metadata: ChunkMetadata;
 }
 
-export interface RetrievalOptions {
-  knowledgeBaseId: string;
-  topK?: number;
-  minScore?: number;
-  filterMetadata?: Record<string, string | number | boolean>;
-  enableHybrid?: boolean;
-}
-
-export interface IRetriever {
-  retrieve(query: string, options: RetrievalOptions): Promise<RetrievedChunk[]>;
-}
-
 export interface HybridFusionOptions {
   k?: number;
   vectorWeight?: number;

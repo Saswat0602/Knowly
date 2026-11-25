@@ -1,9 +1,5 @@
 import { ConversationHistoryTurn, RagCitationDTO } from '@knowly/shared';
 
-/**
- * Production-grade system prompt enforcing strict retrieval grounding,
- * anti-hallucination guardrails, and inline bracketed citations.
- */
 export const RAG_SYSTEM_PROMPT = `You are Knowly AI, an expert enterprise research and knowledge assistant.
 
 Your task is to answer user questions accurately, concisely, and objectively using ONLY the context provided below.
@@ -22,9 +18,6 @@ Given the recent conversation history and the latest user question:
 - If the latest question is already completely standalone, return it unchanged.
 - Output ONLY the rewritten search query text, with no quotes, markdown, or explanation.`;
 
-/**
- * Formats user query and extracted context into an injection-defended user message.
- */
 export function formatRagUserMessage(query: string, contextText: string): string {
   if (!contextText.trim()) {
     return `QUESTION: ${query}\n\n[NOTE: No relevant documents were found in the knowledge base for this question.]`;
@@ -55,9 +48,6 @@ export function formatQueryRewritePrompt(
 const FOLLOWUP_HINT_REGEX =
   /\b(it|its|that|this|they|them|those|these|above|previous|more details|explain further|second|first|last)\b/i;
 
-/**
- * Deterministic fallback query rewriter when running offline/mock or when LLM rewrite fails.
- */
 export function rewriteQueryWithHistoryFallback(
   history: ConversationHistoryTurn[],
   latestQuery: string,
@@ -76,10 +66,6 @@ export function rewriteQueryWithHistoryFallback(
   return `${trimmed} (context: ${topicSnippet})`;
 }
 
-/**
- * Evaluates answer groundedness against cited source excerpts (0.0 to 1.0).
- * Combines citation validity ratio with lexical grounding against cited chunks.
- */
 export function computeGroundednessScore(
   answer: string,
   citations: RagCitationDTO[],

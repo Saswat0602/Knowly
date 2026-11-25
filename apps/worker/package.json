@@ -12,10 +12,8 @@
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1176.0",
-    "@knowly/ai-core": "workspace:*",
     "@knowly/config": "workspace:*",
     "@knowly/database": "workspace:*",
-    "@knowly/rag": "workspace:*",
     "@knowly/shared": "workspace:*",
     "bullmq": "^5.41.6",
     "dotenv": "^16.4.7",
