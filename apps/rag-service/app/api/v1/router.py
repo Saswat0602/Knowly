@@ -94,3 +94,18 @@ async def search_vectors(query: SearchQuery):
         results=items
     )
 
+
+@router.delete("/documents/{knowledge_base_id}/{document_id}")
+async def delete_document_vectors(knowledge_base_id: str, document_id: str):
+    """Delete all ChromaDB vectors associated with a document."""
+    deleted_count = chroma_service.delete_document_chunks(
+        knowledge_base_id=knowledge_base_id,
+        document_id=document_id,
+    )
+    return {
+        "status": "deleted",
+        "knowledge_base_id": knowledge_base_id,
+        "document_id": document_id,
+        "deleted_chunks": deleted_count,
+    }
+

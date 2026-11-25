@@ -1,0 +1,102 @@
+import { Injectable, Logger } from '@nestjs/common';
+
+export interface VectorSearchResult {
+  id: string;
+  content: string;
+  metadata: {
+    document_id?: string;
+    documentId?: string;
+    chunk_index?: number;
+    chunkIndex?: number;
+    page_number?: number;
+    pageNumber?: number;
+    token_count?: number;
+    tokenCount?: number;
+    [key: string]: unknown;
+  };
+  score: number;
+}
+
+/**
+ * HTTP client for the Python RAG service (ChromaDB vector indexing, search, and deletion).
+ * Normalizes RAG_SERVICE_URL whether configured as host:port or host:port/api/v1.
+ */
+@Injectable()
+export class VectorStoreService {
+  private readonly logger = new Logger(VectorStoreService.name);
+  private readonly apiBaseUrl: string;
+
+  constructor() {
+    this.apiBaseUrl = this.normalizeApiBaseUrl(process.env.RAG_SERVICE_URL);
+  }
+
+  private normalizeApiBaseUrl(rawUrl?: string): string {
+    const base = (rawUrl || 'http://localhost:8001').trim().replace(/\/+$/, '');
+    return base.endsWith('/api/v1') ? base : `${base}/api/v1`;
+  }
+
+  /**
+   * Perform semantic vector similarity search against ChromaDB.
+   * Returns null if the Python RAG service is unreachable or returns an error.
+   */
+  async search(
+    knowledgeBaseId: string,
+    query: string,
+    topK: number,
+  ): Promise<VectorSearchResult[] | null> {
+    try {
+      const response = await fetch(`${this.apiBaseUrl}/search`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          knowledge_base_id: knowledgeBaseId,
+          query,
+          top_k: topK,
+        }),
+        signal: AbortSignal.timeout(10000),
+      });
+
+      if (!response.ok) {
+        this.logger.warn(`Vector search returned status ${response.status} from ${this.apiBaseUrl}/search`);
+        return null;
+      }
+
+      const data = (await response.json()) as { results?: VectorSearchResult[] };
+      return data.results ?? [];
+    } catch (err) {
+      this.logger.warn(
+        `Python RAG service unreachable (${err instanceof Error ? err.message : err}).`,
+      );
+      return null;
+    }
+  }
+
+  /**
+   * Remove all indexed vector chunks for a document from ChromaDB.
+   */
+  async deleteDocumentVectors(knowledgeBaseId: string, documentId: string): Promise<number> {
+    const url = `${this.apiBaseUrl}/documents/${encodeURIComponent(knowledgeBaseId)}/${encodeURIComponent(documentId)}`;
+    try {
+      const response = await fetch(url, {
+        method: 'DELETE',
+        signal: AbortSignal.timeout(10000),
+      });
+
+      if (!response.ok) {
+        this.logger.warn(`Failed to delete ChromaDB vectors for document ${documentId}: HTTP ${response.status}`);
+        return 0;
+      }
+
+      const data = (await response.json()) as { deleted_chunks?: number };
+      const deletedCount = data.deleted_chunks ?? 0;
+      this.logger.log(`Deleted ${deletedCount} vector chunk(s) from ChromaDB for document ${documentId}`);
+      return deletedCount;
+    } catch (err) {
+      this.logger.warn(
+        `Could not delete ChromaDB vectors for document ${documentId} (${err instanceof Error ? err.message : err}).`,
+      );
+      return 0;
+    }
+  }
+}
+

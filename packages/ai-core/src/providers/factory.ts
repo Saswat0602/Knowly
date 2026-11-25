@@ -34,7 +34,7 @@ export function createDynamicLLMProvider(config?: DynamicLLMConfig): ILLMProvide
         return new OpenRouterProvider({
           apiKey: apiKey || 'dummy-key',
           model: model || 'default',
-          siteUrl: baseURL,
+          baseURL,
         });
       }
       return new MockAIProvider();

@@ -1,4 +1,10 @@
-import { Injectable, Logger } from '@nestjs/common';
+import {
+  Injectable,
+  Logger,
+  BadRequestException,
+  BadGatewayException,
+  HttpException,
+} from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import {
   ContextBuilder,
@@ -21,30 +27,13 @@ import {
   UserLLMConfigDTO,
 } from '@knowly/shared';
 import { RagQueryDto } from './rag.dto';
-
-interface PythonSearchResult {
-  id: string;
-  content: string;
-  metadata: {
-    document_id?: string;
-    documentId?: string;
-    chunk_index?: number;
-    chunkIndex?: number;
-    page_number?: number;
-    pageNumber?: number;
-    token_count?: number;
-    tokenCount?: number;
-    [key: string]: unknown;
-  };
-  score: number;
-}
+import { VectorStoreService, VectorSearchResult } from './vector-store.service';
 
 @Injectable()
 export class RagService {
   private readonly logger = new Logger(RagService.name);
   private readonly llmProvider: ILLMProvider;
   private readonly contextBuilder = new ContextBuilder();
-  private readonly pythonRagUrl = process.env.RAG_SERVICE_URL || 'http://localhost:8001/api/v1';
 
   private isValidApiKey(key?: string): boolean {
     if (!key) return false;
@@ -55,7 +44,10 @@ export class RagService {
     return true;
   }
 
-  constructor(private readonly prisma: PrismaService) {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly vectorStore: VectorStoreService,
+  ) {
     const openRouterApiKey = process.env.OPENROUTER_API_KEY;
     const openAiApiKey = process.env.OPENAI_API_KEY;
 
@@ -83,18 +75,41 @@ export class RagService {
    * Prioritizes user credentials configured dynamically in the UI.
    */
   private resolveLLMProvider(customConfig?: UserLLMConfigDTO): ILLMProvider {
-    if (customConfig && customConfig.provider && this.isValidApiKey(customConfig.apiKey)) {
-      this.logger.log(
-        `⚡ Using UI-configured LLM provider: ${customConfig.provider} (model: ${customConfig.model || 'default'})`,
-      );
-      return createDynamicLLMProvider({
-        provider: customConfig.provider,
-        apiKey: customConfig.apiKey,
-        model: customConfig.model,
-        baseURL: customConfig.baseURL,
-      });
+    if (!customConfig || !customConfig.provider) {
+      return this.llmProvider;
     }
-    return this.llmProvider;
+
+    if (customConfig.provider === 'mock') {
+      return new MockAIProvider();
+    }
+
+    if (customConfig.provider === 'custom') {
+      if (!customConfig.baseURL?.trim()) {
+        throw new BadRequestException(
+          'Custom / Local provider requires a Base URL (e.g. http://localhost:11434/v1).',
+        );
+      }
+      this.logger.log(
+        `⚡ Using UI-configured custom LLM endpoint: ${customConfig.baseURL} (model: ${customConfig.model || 'default'})`,
+      );
+      return createDynamicLLMProvider(customConfig);
+    }
+
+    if (!this.isValidApiKey(customConfig.apiKey)) {
+      throw new BadRequestException(
+        `A valid API key is required for provider "${customConfig.provider}".`,
+      );
+    }
+
+    this.logger.log(
+      `⚡ Using UI-configured LLM provider: ${customConfig.provider} (model: ${customConfig.model || 'default'})`,
+    );
+    return createDynamicLLMProvider(customConfig);
+  }
+
+  private formatProviderError(providerName: string, err: unknown): string {
+    const rawMsg = err instanceof Error ? err.message : String(err);
+    return `[${providerName}] LLM request failed: ${rawMsg}`;
   }
 
   /**
@@ -107,32 +122,12 @@ export class RagService {
     topK = 5,
     minScore = 0.0,
   ): Promise<RetrievedChunk[]> {
-    let rawResults: PythonSearchResult[] = [];
-
     // 1. Query Python RAG Service (ChromaDB)
-    try {
-      const response = await fetch(`${this.pythonRagUrl}/search`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          knowledge_base_id: knowledgeBaseId,
-          query,
-          top_k: topK,
-        }),
-      });
+    const chromaResults = await this.vectorStore.search(knowledgeBaseId, query, topK);
+    let rawResults: VectorSearchResult[] = chromaResults ?? [];
 
-      if (response.ok) {
-        const data = (await response.json()) as { results?: PythonSearchResult[] };
-        rawResults = data.results ?? [];
-      } else {
-        this.logger.warn(`Chroma search returned status ${response.status}. Using database fallback.`);
-      }
-    } catch (err) {
-      this.logger.warn(`Python RAG service unreachable (${err instanceof Error ? err.message : err}). Falling back to database chunks.`);
-    }
-
-    // 2. Fallback to PostgreSQL DocumentChunks if Chroma is empty or unreachable
-    if (rawResults.length === 0) {
+    // 2. Fallback to PostgreSQL DocumentChunks if Chroma service is unreachable or collection has no vectors yet
+    if (chromaResults === null || rawResults.length === 0) {
       const dbChunks = await this.prisma.documentChunk.findMany({
         where: {
           document: { knowledgeBaseId },
@@ -140,6 +135,10 @@ export class RagService {
         take: topK,
         orderBy: { createdAt: 'desc' },
       });
+
+      if (dbChunks.length > 0 && chromaResults === null) {
+        this.logger.warn(`Using PostgreSQL chunk fallback for KB ${knowledgeBaseId} because ChromaDB search was unavailable.`);
+      }
 
       rawResults = dbChunks.map((c) => ({
         id: c.id,
@@ -215,15 +214,12 @@ export class RagService {
     // 2. Build structured prompt context and citations
     const { contextText, citations } = this.contextBuilder.build(chunks);
 
-    // 3. Execute LLM completion
+    // 3. Execute LLM completion (surface real provider errors instead of silently mocking)
     const messages: ChatMessage[] = [
       { role: 'system', content: RAG_SYSTEM_PROMPT },
       { role: 'user', content: formatRagUserMessage(dto.query, contextText) },
     ];
 
-    // 3. Execute LLM completion with fallback
-    let completionContent = '';
-    let usage = { promptTokens: 0, completionTokens: 0, totalTokens: 0 };
     const provider = this.resolveLLMProvider(dto.llmConfig);
 
     try {
@@ -231,27 +227,20 @@ export class RagService {
         temperature: 0.2,
         maxTokens: 1000,
       });
-      completionContent = completion.content;
-      usage = completion.usage;
+
+      return {
+        answer: completion.content,
+        citations: citations as RagCitationDTO[],
+        latencyMs: Date.now() - startTime,
+        tokensUsed: completion.usage,
+        knowledgeBaseId: dto.knowledgeBaseId,
+      };
     } catch (llmErr) {
-      this.logger.warn(
-        `Primary LLM provider failed (${llmErr instanceof Error ? llmErr.message : llmErr}). Falling back to MockAIProvider.`,
-      );
-      const fallback = new MockAIProvider();
-      const completion = await fallback.chatCompletion(messages);
-      completionContent = completion.content;
-      usage = completion.usage;
+      if (llmErr instanceof HttpException) throw llmErr;
+      const message = this.formatProviderError(provider.providerName, llmErr);
+      this.logger.error(message);
+      throw new BadGatewayException(message);
     }
-
-    const latencyMs = Date.now() - startTime;
-
-    return {
-      answer: completionContent,
-      citations: citations as RagCitationDTO[],
-      latencyMs,
-      tokensUsed: usage,
-      knowledgeBaseId: dto.knowledgeBaseId,
-    };
   }
 
   /**
@@ -277,12 +266,21 @@ export class RagService {
       citations: citations as RagCitationDTO[],
     };
 
-    // 3. Stream tokens from LLM with automatic fallback
+    // 3. Stream tokens from LLM and surface provider errors to the UI
     const messages: ChatMessage[] = [
       { role: 'system', content: RAG_SYSTEM_PROMPT },
       { role: 'user', content: formatRagUserMessage(dto.query, contextText) },
     ];
-    const provider = this.resolveLLMProvider(dto.llmConfig);
+
+    let provider: ILLMProvider;
+    try {
+      provider = this.resolveLLMProvider(dto.llmConfig);
+    } catch (configErr) {
+      const message = configErr instanceof Error ? configErr.message : 'Invalid LLM configuration';
+      this.logger.warn(message);
+      yield { type: 'error', message };
+      return;
+    }
 
     try {
       for await (const token of provider.streamChatCompletion(messages, {
@@ -292,13 +290,10 @@ export class RagService {
         yield { type: 'token', token };
       }
     } catch (streamErr) {
-      this.logger.warn(
-        `Primary LLM streaming failed (${streamErr instanceof Error ? streamErr.message : streamErr}). Falling back to MockAIProvider.`,
-      );
-      const fallback = new MockAIProvider();
-      for await (const token of fallback.streamChatCompletion(messages)) {
-        yield { type: 'token', token };
-      }
+      const message = this.formatProviderError(provider.providerName, streamErr);
+      this.logger.error(message);
+      yield { type: 'error', message };
+      return;
     }
 
     const latencyMs = Date.now() - startTime;

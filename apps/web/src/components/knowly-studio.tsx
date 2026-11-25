@@ -407,7 +407,9 @@ export function KnowlyStudio({ initialKbs, apiOnline = true }: KnowlyStudioProps
       topK,
       stream: true,
       llmConfig:
-        Boolean(llmConfig.apiKey && llmConfig.apiKey.trim()) || llmConfig.provider === 'mock'
+        Boolean(llmConfig.apiKey && llmConfig.apiKey.trim()) ||
+        llmConfig.provider === 'mock' ||
+        (llmConfig.provider === 'custom' && Boolean(llmConfig.baseURL && llmConfig.baseURL.trim()))
           ? llmConfig
           : undefined,
     };

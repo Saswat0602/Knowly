@@ -21,10 +21,11 @@ class TextChunker:
         start = 0
         text_length = len(text)
         current_idx = start_chunk_idx
+        effective_overlap = min(max(0, self.chunk_overlap), max(0, self.chunk_size - 1))
 
         while start < text_length:
             end = min(start + self.chunk_size, text_length)
-            
+
             # Try to break on newline or space rather than mid-word
             if end < text_length:
                 break_point = text.rfind("\n", start, end)
@@ -50,7 +51,12 @@ class TextChunker:
                 )
                 current_idx += 1
 
-            start += self.chunk_size - self.chunk_overlap
+            if end >= text_length:
+                break
+
+            # Advance relative to the actual chunk boundary `end` so early break points never skip text
+            next_start = end - effective_overlap
+            start = next_start if next_start > start else end
 
         return chunks
 

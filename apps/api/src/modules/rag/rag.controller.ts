@@ -50,8 +50,9 @@ export class RagController {
         res.write(`data: ${JSON.stringify(event)}\n\n`);
       }
     } catch (err) {
-      this.logger.error(`Error in queryStream: ${err}`);
-      res.write(`data: ${JSON.stringify({ type: 'error', message: 'Stream failed' })}\n\n`);
+      const message = err instanceof Error ? err.message : 'Stream failed';
+      this.logger.error(`Error in queryStream: ${message}`);
+      res.write(`data: ${JSON.stringify({ type: 'error', message })}\n\n`);
     } finally {
       res.end();
     }

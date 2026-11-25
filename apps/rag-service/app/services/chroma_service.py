@@ -45,11 +45,33 @@ class ChromaService:
             metadatas=metadatas
         )
 
+    def delete_document_chunks(self, knowledge_base_id: str, document_id: str) -> int:
+        """Delete all indexed vector chunks belonging to a document from ChromaDB."""
+        collection_name = f"kb_{knowledge_base_id.replace('-', '_')}"
+        try:
+            collection = self.client.get_collection(name=collection_name)
+        except Exception:
+            # Collection does not exist yet (e.g., document failed before indexing)
+            return 0
+
+        existing = collection.get(where={"document_id": document_id}, include=[])
+        existing_ids = existing.get("ids") or []
+        if not existing_ids:
+            return 0
+
+        collection.delete(where={"document_id": document_id})
+        return len(existing_ids)
+
     def query(self, knowledge_base_id: str, query_text: str, top_k: int = 5) -> List[Dict[str, Any]]:
         collection = self.get_collection(knowledge_base_id)
+        count = collection.count()
+        if count == 0:
+            return []
+
+        n_results = max(1, min(top_k, count))
         results = collection.query(
             query_texts=[query_text],
-            n_results=top_k,
+            n_results=n_results,
             include=["documents", "metadatas", "distances"]
         )
 

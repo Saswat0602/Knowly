@@ -24,7 +24,10 @@ export function createDocumentIngestionWorker(redisConnection: {
   password?: string;
 }) {
   const localChunker = new RecursiveCharacterChunker({ chunkSize: 800, chunkOverlap: 80 });
-  const pythonServiceUrl = process.env.RAG_SERVICE_URL || 'http://localhost:8001';
+  const rawRagUrl = (process.env.RAG_SERVICE_URL || 'http://localhost:8001').trim().replace(/\/+$/, '');
+  const pythonServiceBaseUrl = rawRagUrl.endsWith('/api/v1')
+    ? rawRagUrl.slice(0, -'/api/v1'.length)
+    : rawRagUrl;
   const baseUploadDir =
     process.env.STORAGE_LOCAL_DIR ||
     path.resolve(process.cwd(), '../../data/uploads');
@@ -55,8 +58,8 @@ export function createDocumentIngestionWorker(redisConnection: {
 
         // Step 3: Try Python RAG Service for extraction, chunking, and ChromaDB vector indexing
         try {
-          console.log(`[Worker] Calling Python RAG service at: ${pythonServiceUrl}/api/v1/process-document`);
-          const res = await fetch(`${pythonServiceUrl}/api/v1/process-document`, {
+          console.log(`[Worker] Calling Python RAG service at: ${pythonServiceBaseUrl}/api/v1/process-document`);
+          const res = await fetch(`${pythonServiceBaseUrl}/api/v1/process-document`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({

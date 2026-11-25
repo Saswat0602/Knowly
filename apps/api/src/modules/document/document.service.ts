@@ -9,6 +9,7 @@ import { InjectQueue } from '@nestjs/bullmq';
 import { Queue } from 'bullmq';
 import { PrismaService } from '../prisma/prisma.service';
 import { STORAGE_SERVICE, IStorageService } from '../storage/storage.interface';
+import { VectorStoreService } from '../rag/vector-store.service';
 import {
   DocumentDTO,
   DocumentFormat,
@@ -32,6 +33,7 @@ export class DocumentService {
     @Inject(STORAGE_SERVICE) private readonly storageService: IStorageService,
     @InjectQueue(QueueName.DOCUMENT_INGESTION)
     private readonly ingestionQueue: Queue<DocumentIngestionJobData>,
+    private readonly vectorStore: VectorStoreService,
   ) {}
 
   async upload(
@@ -201,6 +203,9 @@ export class DocumentService {
     if (!doc) {
       throw new NotFoundException(`Document with ID ${id} not found`);
     }
+
+    // Delete indexed vectors from ChromaDB
+    await this.vectorStore.deleteDocumentVectors(doc.knowledgeBaseId, id);
 
     // Delete file from storage
     await this.storageService.deleteFile(doc.fileKey);

@@ -32,12 +32,13 @@ export class OpenRouterProvider implements ILLMProvider {
   constructor(options?: {
     apiKey?: string;
     model?: string;
+    baseURL?: string;
     siteUrl?: string;
     siteName?: string;
   }) {
     const apiKey = options?.apiKey ?? process.env.OPENROUTER_API_KEY;
     this.client = new OpenAI({
-      baseURL: 'https://openrouter.ai/api/v1',
+      baseURL: options?.baseURL ?? 'https://openrouter.ai/api/v1',
       apiKey: apiKey,
       defaultHeaders: {
         'HTTP-Referer': options?.siteUrl ?? 'https://knowly.ai',
