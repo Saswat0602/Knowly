@@ -1,0 +1,315 @@
+'use client';
+
+import * as React from 'react';
+import { KnowledgeBaseDTO, RagCitationDTO } from '@knowly/shared';
+import { Button, Select } from '@knowly/ui';
+import { ArrowRight, Bot, Send, Sparkles, User } from 'lucide-react';
+import { QUICK_PROMPTS, StudioChatMessage } from './studio-config';
+
+interface RagChatPanelProps {
+  activeKb?: KnowledgeBaseDTO;
+  selectedKbId: string;
+  messages: StudioChatMessage[];
+  isStreaming: boolean;
+  topK: number;
+  enableHybrid: boolean;
+  activeCitation: RagCitationDTO | null;
+  onChangeTopK: (k: number) => void;
+  onToggleHybrid: () => void;
+  onClearChat: () => void;
+  onSendQuery: (query: string) => Promise<void>;
+  onSelectCitation: (citation: RagCitationDTO) => void;
+}
+
+/**
+ * Center column containing Hybrid/Top-K retrieval controls, suggested queries,
+ * streaming RAG response feed with clickable citations, and prompt composer.
+ */
+export function RagChatPanel({
+  activeKb,
+  selectedKbId,
+  messages,
+  isStreaming,
+  topK,
+  enableHybrid,
+  activeCitation,
+  onChangeTopK,
+  onToggleHybrid,
+  onClearChat,
+  onSendQuery,
+  onSelectCitation,
+}: RagChatPanelProps) {
+  const [inputQuery, setInputQuery] = React.useState('');
+  const messagesEndRef = React.useRef<HTMLDivElement | null>(null);
+
+  React.useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [messages, isStreaming]);
+
+  const handleSubmit = async (queryOverride?: string) => {
+    const q = (queryOverride ?? inputQuery).trim();
+    if (!q || !selectedKbId || isStreaming) return;
+    if (!queryOverride) setInputQuery('');
+    await onSendQuery(q);
+  };
+
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      void handleSubmit();
+    }
+  };
+
+  const renderAssistantContent = (content: string, citations?: RagCitationDTO[]) => {
+    if (!citations || citations.length === 0) {
+      return (
+        <div className="whitespace-pre-wrap leading-relaxed text-sm text-zinc-200">{content}</div>
+      );
+    }
+
+    const parts = content.split(/(\[\d+(?:,\s*\d+)*\])/g);
+
+    return (
+      <div className="whitespace-pre-wrap leading-relaxed text-sm text-zinc-200">
+        {parts.map((part, i) => {
+          const match = part.match(/^\[([\d,\s]+)\]$/);
+          if (!match) return <span key={i}>{part}</span>;
+
+          const ids = match[1].split(',').map((s) => parseInt(s.trim(), 10));
+          return (
+            <span key={i} className="inline-flex items-center gap-1 mx-1">
+              {ids.map((id) => {
+                const citation = citations.find((c) => c.citationId === id);
+                const isSelected = activeCitation?.citationId === id;
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => citation && onSelectCitation(citation)}
+                    title={citation ? `Source: ${citation.documentTitle}` : `Citation [${id}]`}
+                    className={`inline-flex items-center px-1.5 py-0.5 rounded text-[11px] font-mono transition-all cursor-pointer ${
+                      isSelected
+                        ? 'bg-zinc-100 text-zinc-950 font-semibold shadow-xs'
+                        : 'bg-zinc-800 text-zinc-300 border border-zinc-700/80 hover:bg-zinc-700 hover:text-white'
+                    }`}
+                  >
+                    [{id}]
+                  </button>
+                );
+              })}
+            </span>
+          );
+        })}
+      </div>
+    );
+  };
+
+  return (
+    <main className="flex-1 min-w-0 flex flex-col bg-[#090A0F]">
+      <div className="px-4 sm:px-6 py-2 border-b border-zinc-800 bg-[#0C0E14]/60 flex items-center justify-between text-xs">
+        <div className="flex items-center gap-2 text-xs min-w-0">
+          <span className="text-zinc-500 font-medium shrink-0">Knowledge Scope:</span>
+          <span className="text-zinc-200 font-medium truncate max-w-[280px]">
+            {activeKb ? activeKb.name : 'Knowledge Base'}
+          </span>
+        </div>
+
+        <div className="flex items-center gap-3 shrink-0">
+          <button
+            type="button"
+            onClick={onToggleHybrid}
+            className={`px-2 py-0.5 rounded border text-[11px] font-mono transition-colors cursor-pointer ${
+              enableHybrid
+                ? 'bg-zinc-800 border-zinc-700 text-zinc-200'
+                : 'bg-zinc-900 border-zinc-800 text-zinc-500 hover:text-zinc-300'
+            }`}
+            title={
+              enableHybrid
+                ? 'Hybrid Search: Semantic Vector + PostgreSQL Full-Text RRF'
+                : 'Vector-Only Semantic Search'
+            }
+          >
+            {enableHybrid ? 'Hybrid RRF' : 'Vector Only'}
+          </button>
+
+          <div className="flex items-center gap-1.5 text-zinc-400">
+            <span className="text-[11px]">Retrieval:</span>
+            <Select
+              selectSize="sm"
+              value={topK}
+              onChange={(e) => onChangeTopK(Number(e.target.value))}
+              className="w-auto bg-zinc-900"
+            >
+              <option value={3}>Top 3 chunks</option>
+              <option value={5}>Top 5 chunks</option>
+              <option value={8}>Top 8 chunks</option>
+            </Select>
+          </div>
+
+          {messages.length > 0 && (
+            <button
+              type="button"
+              onClick={onClearChat}
+              className="text-[11px] text-zinc-500 hover:text-zinc-300 transition-colors cursor-pointer"
+            >
+              Clear Chat
+            </button>
+          )}
+        </div>
+      </div>
+
+      <div className="flex-1 overflow-y-auto px-4 sm:px-6 md:px-8 py-6 space-y-6">
+        <div className="max-w-4xl mx-auto w-full space-y-6">
+          {messages.length === 0 ? (
+            <div className="py-10 space-y-6">
+              <div className="text-center space-y-2">
+                <div className="h-10 w-10 rounded-xl bg-zinc-800/80 border border-zinc-700/80 flex items-center justify-center text-zinc-300 mx-auto shadow-xs">
+                  <Sparkles className="h-4.5 w-4.5" />
+                </div>
+                <h3 className="text-base sm:text-lg font-semibold text-white tracking-tight">
+                  Ask anything across your Knowledge Base
+                </h3>
+                <p className="text-xs text-zinc-400 max-w-lg mx-auto leading-relaxed">
+                  Queries combine semantic vector search with PostgreSQL full-text RRF, matched
+                  against your indexed document chunks with verifiable citations.
+                </p>
+              </div>
+
+              <div className="space-y-2 pt-2">
+                <div className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500 text-center">
+                  Suggested Technical Queries
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  {QUICK_PROMPTS.map((prompt, idx) => (
+                    <button
+                      key={idx}
+                      type="button"
+                      onClick={() => void handleSubmit(prompt)}
+                      className="flex items-center justify-between p-3 rounded-lg bg-zinc-900/60 hover:bg-zinc-800/80 border border-zinc-800 hover:border-zinc-700 text-left text-xs text-zinc-300 hover:text-white transition-all cursor-pointer group shadow-xs"
+                    >
+                      <span className="truncate pr-2">{prompt}</span>
+                      <ArrowRight className="h-3.5 w-3.5 text-zinc-500 group-hover:text-zinc-300 shrink-0 transition-transform group-hover:translate-x-0.5" />
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+          ) : (
+            messages.map((msg) => (
+              <div
+                key={msg.id}
+                className={`flex gap-3.5 ${
+                  msg.role === 'user' ? 'justify-end' : 'justify-start w-full'
+                }`}
+              >
+                {msg.role === 'assistant' && (
+                  <div className="h-7 w-7 rounded-lg bg-zinc-800 border border-zinc-700/80 flex items-center justify-center text-zinc-300 shrink-0 mt-0.5">
+                    <Bot className="h-4 w-4" />
+                  </div>
+                )}
+
+                <div
+                  className={`rounded-xl px-4.5 py-3.5 space-y-2 ${
+                    msg.role === 'user'
+                      ? 'max-w-[80%] bg-zinc-800/90 text-zinc-100 border border-zinc-700/80 shadow-xs'
+                      : 'flex-1 bg-zinc-900/70 border border-zinc-800 text-zinc-200 shadow-xs'
+                  }`}
+                >
+                  {msg.role === 'user' ? (
+                    <div className="text-sm font-medium whitespace-pre-wrap leading-relaxed">
+                      {msg.content}
+                    </div>
+                  ) : (
+                    <>
+                      {renderAssistantContent(msg.content, msg.citations)}
+
+                      {msg.isStreaming && (
+                        <span className="inline-block h-3 w-1.5 ml-1 bg-zinc-400 animate-cursor align-middle" />
+                      )}
+
+                      {msg.citations && msg.citations.length > 0 && (
+                        <div className="pt-2 mt-2 border-t border-zinc-800/80 flex flex-wrap items-center gap-1.5 text-xs">
+                          <span className="text-[11px] text-zinc-500 font-mono">
+                            Verified Evidence:
+                          </span>
+                          {msg.citations.map((c) => (
+                            <button
+                              key={c.citationId}
+                              type="button"
+                              onClick={() => onSelectCitation(c)}
+                              className={`px-2 py-0.5 rounded text-[10px] font-mono transition-all cursor-pointer ${
+                                activeCitation?.citationId === c.citationId
+                                  ? 'bg-zinc-100 text-zinc-950 font-semibold'
+                                  : 'bg-zinc-800 hover:bg-zinc-700 text-zinc-300 border border-zinc-700/80'
+                              }`}
+                            >
+                              [{c.citationId}] {c.documentTitle}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+
+                      {msg.latencyMs !== undefined && (
+                        <div className="flex items-center gap-2 pt-1 text-[10px] text-zinc-500 font-mono">
+                          <span>Synthesized in {msg.latencyMs}ms</span>
+                          <span>·</span>
+                          <span>Strictly grounded</span>
+                        </div>
+                      )}
+                    </>
+                  )}
+                </div>
+
+                {msg.role === 'user' && (
+                  <div className="h-7 w-7 rounded-lg bg-zinc-800 border border-zinc-700 flex items-center justify-center text-zinc-300 shrink-0 mt-0.5">
+                    <User className="h-4 w-4" />
+                  </div>
+                )}
+              </div>
+            ))
+          )}
+          <div ref={messagesEndRef} />
+        </div>
+      </div>
+
+      <div className="p-3 sm:p-4 border-t border-zinc-800 bg-[#0C0E14]">
+        <div className="max-w-4xl mx-auto w-full">
+          <div className="relative rounded-xl border border-zinc-800 bg-zinc-900/90 shadow-inner focus-within:border-zinc-500 focus-within:ring-1 focus-within:ring-zinc-500/30 transition-all">
+            <textarea
+              value={inputQuery}
+              onChange={(e) => setInputQuery(e.target.value)}
+              onKeyDown={handleKeyDown}
+              placeholder={`Ask a question about ${activeKb ? `"${activeKb.name}"` : 'your documents'}...`}
+              rows={2}
+              disabled={isStreaming || !selectedKbId}
+              className="w-full bg-transparent px-4 py-3 text-sm text-zinc-100 placeholder-zinc-500 resize-none focus:outline-none"
+            />
+
+            <div className="flex items-center justify-between px-3 pb-2 pt-1">
+              <div className="text-[11px] text-zinc-500 flex items-center gap-2">
+                <span className="hidden sm:inline">Press</span>
+                <kbd className="px-1.5 py-0.5 rounded bg-zinc-800 border border-zinc-700 text-[10px] text-zinc-400 font-mono">
+                  Enter
+                </kbd>
+                <span className="hidden sm:inline">to send, Shift+Enter for new line</span>
+              </div>
+
+              <Button
+                type="button"
+                variant="primary"
+                size="sm"
+                onClick={() => void handleSubmit()}
+                disabled={isStreaming || !inputQuery.trim() || !selectedKbId}
+                className="h-8 px-3.5 text-xs font-semibold"
+              >
+                <span>Send</span>
+                <Send className="h-3 w-3" />
+              </Button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </main>
+  );
+}
+

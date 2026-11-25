@@ -39,3 +39,19 @@ export const paginationQuerySchema = z.object({
 
 export type PaginationQueryInput = z.infer<typeof paginationQuerySchema>;
 
+export const registerSchema = z.object({
+  name: z.string().min(2, 'Name must be at least 2 characters').max(100),
+  email: z.string().email('Valid email is required'),
+  password: z.string().min(6, 'Password must be at least 6 characters').max(128),
+  organizationName: z.string().min(2).max(100).optional(),
+});
+
+export type RegisterInput = z.infer<typeof registerSchema>;
+
+export const loginSchema = z.object({
+  email: z.string().email('Valid email is required'),
+  password: z.string().min(1, 'Password is required'),
+});
+
+export type LoginInput = z.infer<typeof loginSchema>;
+

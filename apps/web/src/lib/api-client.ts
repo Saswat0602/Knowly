@@ -7,9 +7,95 @@ import {
   RagQueryResponseDTO,
   RagCitationDTO,
   RagStreamEvent,
+  AuthSessionDTO,
 } from '@knowly/shared';
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000/api/v1';
+const AUTH_TOKEN_KEY = 'knowly_auth_token';
+
+export function getStoredAuthToken(): string | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    return localStorage.getItem(AUTH_TOKEN_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function setStoredAuthToken(token: string | null): void {
+  if (typeof window === 'undefined') return;
+  try {
+    if (token) {
+      localStorage.setItem(AUTH_TOKEN_KEY, token);
+    } else {
+      localStorage.removeItem(AUTH_TOKEN_KEY);
+    }
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+function getAuthHeaders(): Record<string, string> {
+  const token = getStoredAuthToken();
+  return token ? { Authorization: `Bearer ${token}` } : {};
+}
+
+export async function registerAccount(payload: {
+  name: string;
+  email: string;
+  password: string;
+  organizationName?: string;
+}): Promise<{ data?: AuthSessionDTO; error?: string }> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    const body = await res.json();
+    if (!res.ok) {
+      return { error: Array.isArray(body.message) ? body.message[0] : body.message || 'Registration failed' };
+    }
+    return { data: body as AuthSessionDTO };
+  } catch {
+    return { error: 'Network error contacting API' };
+  }
+}
+
+export async function loginAccount(payload: {
+  email: string;
+  password: string;
+}): Promise<{ data?: AuthSessionDTO; error?: string }> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    const body = await res.json();
+    if (!res.ok) {
+      return { error: Array.isArray(body.message) ? body.message[0] : body.message || 'Login failed' };
+    }
+    return { data: body as AuthSessionDTO };
+  } catch {
+    return { error: 'Network error contacting API' };
+  }
+}
+
+export async function fetchCurrentProfile(): Promise<Omit<AuthSessionDTO, 'accessToken'> | null> {
+  const token = getStoredAuthToken();
+  if (!token) return null;
+  try {
+    const res = await fetch(`${API_BASE_URL}/auth/me`, {
+      cache: 'no-store',
+      headers: { ...getAuthHeaders() },
+    });
+    if (!res.ok) return null;
+    return (await res.json()) as Omit<AuthSessionDTO, 'accessToken'>;
+  } catch {
+    return null;
+  }
+}
 
 export async function fetchApiHealth(): Promise<HealthCheckResponse | null> {
   try {
@@ -28,6 +114,7 @@ export async function fetchKnowledgeBases(): Promise<KnowledgeBaseDTO[]> {
   try {
     const res = await fetch(`${API_BASE_URL}/knowledge-bases`, {
       cache: 'no-store',
+      headers: { ...getAuthHeaders() },
     });
     if (!res.ok) return [];
     return (await res.json()) as KnowledgeBaseDTO[];
@@ -43,7 +130,7 @@ export async function createKnowledgeBase(
   try {
     const res = await fetch(`${API_BASE_URL}/knowledge-bases`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
       body: JSON.stringify({ name, description }),
     });
     if (!res.ok) return null;
@@ -53,10 +140,41 @@ export async function createKnowledgeBase(
   }
 }
 
+export async function updateKnowledgeBase(
+  id: string,
+  name: string,
+  description?: string,
+): Promise<KnowledgeBaseDTO | null> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/knowledge-bases/${id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+      body: JSON.stringify({ name, description }),
+    });
+    if (!res.ok) return null;
+    return (await res.json()) as KnowledgeBaseDTO;
+  } catch {
+    return null;
+  }
+}
+
+export async function deleteKnowledgeBase(id: string): Promise<boolean> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/knowledge-bases/${id}`, {
+      method: 'DELETE',
+      headers: { ...getAuthHeaders() },
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
 export async function fetchDocuments(kbId: string): Promise<DocumentDTO[]> {
   try {
     const res = await fetch(`${API_BASE_URL}/documents/knowledge-base/${kbId}`, {
       cache: 'no-store',
+      headers: { ...getAuthHeaders() },
     });
     if (!res.ok) return [];
     return (await res.json()) as DocumentDTO[];
@@ -78,7 +196,21 @@ export async function uploadDocument(
 
     const res = await fetch(`${API_BASE_URL}/documents/upload`, {
       method: 'POST',
+      headers: { ...getAuthHeaders() },
       body: formData,
+    });
+    if (!res.ok) return null;
+    return (await res.json()) as DocumentDTO;
+  } catch {
+    return null;
+  }
+}
+
+export async function retryDocument(id: string): Promise<DocumentDTO | null> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/documents/${id}/retry`, {
+      method: 'POST',
+      headers: { ...getAuthHeaders() },
     });
     if (!res.ok) return null;
     return (await res.json()) as DocumentDTO;
@@ -91,6 +223,7 @@ export async function deleteDocument(id: string): Promise<boolean> {
   try {
     const res = await fetch(`${API_BASE_URL}/documents/${id}`, {
       method: 'DELETE',
+      headers: { ...getAuthHeaders() },
     });
     return res.ok;
   } catch {
@@ -102,6 +235,7 @@ export async function fetchDocumentChunks(documentId: string): Promise<DocumentC
   try {
     const res = await fetch(`${API_BASE_URL}/documents/${documentId}/chunks`, {
       cache: 'no-store',
+      headers: { ...getAuthHeaders() },
     });
     if (!res.ok) return [];
     return (await res.json()) as DocumentChunkDTO[];
@@ -114,7 +248,7 @@ export async function queryRag(req: RagQueryRequestDTO): Promise<RagQueryRespons
   try {
     const res = await fetch(`${API_BASE_URL}/rag/query`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
       body: JSON.stringify(req),
     });
     if (!res.ok) return null;
@@ -136,7 +270,7 @@ export async function streamRag(
   try {
     const res = await fetch(`${API_BASE_URL}/rag/query/stream`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
       body: JSON.stringify(req),
     });
 

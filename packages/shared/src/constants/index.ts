@@ -14,5 +14,7 @@ export const DEFAULT_CHUNK_OVERLAP = 50;
 export const DEFAULT_TOP_K = 5;
 export const MAX_TOP_K = 50;
 
-export const EMBEDDING_VECTOR_DIMENSIONS = 1536; // OpenAI text-embedding-3-small standard
+export const EMBEDDING_VECTOR_DIMENSIONS = 384; // Local all-MiniLM-L6-v2 & pgvector standard
+
+export const DEFAULT_WORKSPACE_ORG_ID = '00000000-0000-0000-0000-000000000001';
 

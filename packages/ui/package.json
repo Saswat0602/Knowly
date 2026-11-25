@@ -9,7 +9,10 @@
     "./button": "./src/components/button.tsx",
     "./card": "./src/components/card.tsx",
     "./badge": "./src/components/badge.tsx",
-    "./status-indicator": "./src/components/status-indicator.tsx"
+    "./status-indicator": "./src/components/status-indicator.tsx",
+    "./input": "./src/components/input.tsx",
+    "./select": "./src/components/select.tsx",
+    "./modal": "./src/components/modal.tsx"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

@@ -54,6 +54,16 @@ export interface UserDTO {
   createdAt: string;
 }
 
+export interface AuthSessionDTO {
+  accessToken: string;
+  user: UserDTO;
+  organization: {
+    id: string;
+    name: string;
+    slug: string;
+  };
+}
+
 export interface KnowledgeBaseDTO {
   id: string;
   name: string;
@@ -140,6 +150,8 @@ export interface RagQueryRequestDTO {
   topK?: number;
   minScore?: number;
   stream?: boolean;
+  enableHybrid?: boolean;
+  enableReranking?: boolean;
   documentIds?: string[];
   llmConfig?: UserLLMConfigDTO;
 }

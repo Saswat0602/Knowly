@@ -78,7 +78,7 @@ model DocumentChunk {
   tokenCount  Int                    @default(0) @map("token_count")
   pageNumber  Int?                   @map("page_number")
   metadata    Json?                  @default("{}")
-  embedding   Unsupported("vector(1536)")?
+  embedding   Unsupported("vector(384)")?
   createdAt   DateTime               @default(now()) @map("created_at")
 
   @@index([documentId])
