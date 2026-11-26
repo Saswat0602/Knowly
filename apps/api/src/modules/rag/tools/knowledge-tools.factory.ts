@@ -36,10 +36,15 @@ const searchSchema = z.object({
 
 const listDocsSchema = z.object({});
 
-const readDocSchema = z.object({
-  documentId: z.string().uuid(),
-  limit: z.number().int().min(1).max(10).optional(),
-});
+const readDocSchema = z
+  .object({
+    documentId: z.string().uuid().optional(),
+    documentTitle: z.string().min(1).optional(),
+    limit: z.number().int().min(1).max(10).optional(),
+  })
+  .refine((v) => Boolean(v.documentId || v.documentTitle), {
+    message: 'Provide either documentId or documentTitle',
+  });
 
 const calcSchema = z.object({
   expression: z.string().min(1),
@@ -121,12 +126,17 @@ export function createKnowledgeAgentTools(ctx: KnowledgeToolsContext): AgentTool
   const readDocTool: AgentToolDefinition = {
     name: 'read_document_chunks',
     description:
-      'Read sequential ordered chunks from a specific document ID for full-document inspection or summarization.',
-    parametersDescription: '{ "documentId": "uuid", "limit": 6 }',
+      'Read sequential ordered chunks from a specific document by UUID or partial title for full-document inspection or summarization.',
+    parametersDescription: '{ "documentId": "uuid-optional", "documentTitle": "title-optional", "limit": 6 }',
     parameterSchema: readDocSchema as unknown as z.ZodType<Record<string, unknown>>,
     execute: async (rawArgs) => {
       const args = readDocSchema.parse(rawArgs);
-      if (ctx.documentIds && ctx.documentIds.length > 0 && !ctx.documentIds.includes(args.documentId)) {
+      if (
+        args.documentId &&
+        ctx.documentIds &&
+        ctx.documentIds.length > 0 &&
+        !ctx.documentIds.includes(args.documentId)
+      ) {
         return {
           summary: `Access skipped: document ${args.documentId} is outside the user-selected document scope.`,
         };
@@ -134,17 +144,24 @@ export function createKnowledgeAgentTools(ctx: KnowledgeToolsContext): AgentTool
 
       const doc = await ctx.prisma.document.findFirst({
         where: {
-          id: args.documentId,
           knowledgeBaseId: ctx.knowledgeBaseId,
           ...(ctx.organizationId
             ? { knowledgeBase: { organizationId: ctx.organizationId } }
             : {}),
+          ...(ctx.documentIds && ctx.documentIds.length > 0
+            ? { id: { in: ctx.documentIds } }
+            : {}),
+          ...(args.documentId
+            ? { id: args.documentId }
+            : { title: { contains: args.documentTitle ?? '', mode: 'insensitive' } }),
         },
         select: { id: true, title: true },
       });
 
       if (!doc) {
-        return { summary: `Document ${args.documentId} was not found in this knowledge base.` };
+        return {
+          summary: `Document "${args.documentTitle || args.documentId}" was not found in this knowledge base.`,
+        };
       }
 
       const rows = await ctx.prisma.documentChunk.findMany({

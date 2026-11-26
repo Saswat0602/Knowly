@@ -4,7 +4,7 @@ import * as React from 'react';
 import { KnowledgeBaseDTO, RagCitationDTO, UserLLMConfigDTO } from '@knowly/shared';
 import { Badge, Button } from '@knowly/ui';
 import { BookOpen, Building2, LogIn, Sliders, Sparkles } from 'lucide-react';
-import { PROVIDER_OPTIONS } from './studio-config';
+import { formatActiveModelDisplay } from './studio-config';
 import { WorkspaceProfile } from '@/hooks/use-workspace-auth';
 
 interface StudioHeaderProps {
@@ -36,9 +36,7 @@ export function StudioHeader({
   onOpenSettings,
   onToggleInspector,
 }: StudioHeaderProps) {
-  const providerName =
-    PROVIDER_OPTIONS.find((p) => p.id === llmConfig.provider)?.name || llmConfig.provider;
-  const hasKey = Boolean(llmConfig.apiKey?.trim());
+  const modelPreview = formatActiveModelDisplay(llmConfig);
 
   return (
     <header className="h-12 px-4 sm:px-5 border-b border-zinc-800 bg-[#0C0E14] flex items-center justify-between shrink-0 gap-4">
@@ -94,20 +92,20 @@ export function StudioHeader({
           size="sm"
           onClick={onOpenSettings}
           className="text-xs px-2.5 py-1.5"
-          title="Configure AI Provider & API Key"
+          title="Configure AI Provider & Model"
         >
           <Sliders className="h-3.5 w-3.5 text-zinc-400" />
-          <span className="capitalize">{providerName}</span>
-          {hasKey ? (
+          <span className="max-w-[140px] truncate">{modelPreview.modelLabel}</span>
+          {modelPreview.hasKey ? (
             <span className="text-[10px] text-emerald-400 font-mono px-1.5 py-0.2 rounded bg-emerald-500/10 border border-emerald-500/20">
-              Key Active
+              {modelPreview.providerLabel}
             </span>
-          ) : llmConfig.provider === 'mock' ? (
-            <span className="text-[10px] text-zinc-500 font-mono px-1 rounded bg-zinc-800">
-              Local Mock
+          ) : modelPreview.isMock ? (
+            <span className="text-[10px] text-zinc-400 font-mono px-1.5 rounded bg-zinc-800">
+              Mock
             </span>
           ) : (
-            <span className="text-[10px] text-amber-400/90 font-mono px-1 rounded bg-amber-500/10 border border-amber-500/20">
+            <span className="text-[10px] text-amber-400/90 font-mono px-1.5 rounded bg-amber-500/10 border border-amber-500/20">
               Needs Key
             </span>
           )}

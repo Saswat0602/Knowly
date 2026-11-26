@@ -34,11 +34,11 @@ export class ConversationTurnDto implements ConversationHistoryTurn {
 export class UserLLMConfigDto implements UserLLMConfigDTO {
   @ApiPropertyOptional({
     description: 'LLM Provider name',
-    enum: ['openrouter', 'groq', 'gemini', 'openai', 'custom', 'mock'],
+    enum: ['anthropic', 'openrouter', 'groq', 'gemini', 'openai', 'custom', 'mock'],
     example: 'groq',
   })
   @IsOptional()
-  @IsIn(['openrouter', 'groq', 'gemini', 'openai', 'custom', 'mock'])
+  @IsIn(['anthropic', 'openrouter', 'groq', 'gemini', 'openai', 'custom', 'mock'])
   provider!: LLMProviderType;
 
   @ApiPropertyOptional({

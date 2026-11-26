@@ -6,11 +6,13 @@ import {
   KnowledgeBaseDTO,
   RagCitationDTO,
   RagExecutionMode,
+  UserLLMConfigDTO,
 } from '@knowly/shared';
 import { Button, Select } from '@knowly/ui';
 import {
   ArrowRight,
   Bot,
+  ChevronDown,
   Cpu,
   MessageSquarePlus,
   Send,
@@ -18,8 +20,15 @@ import {
   Trash2,
   User,
 } from 'lucide-react';
-import { AGENT_QUICK_PROMPTS, QUICK_PROMPTS, StudioChatMessage } from './studio-config';
+import {
+  AGENT_QUICK_PROMPTS,
+  formatActiveModelDisplay,
+  formatRecordedModelLabel,
+  QUICK_PROMPTS,
+  StudioChatMessage,
+} from './studio-config';
 import { AgentTracePanel } from './agent-trace-panel';
+import { MarkdownMessage, splitThinkingAndContent } from './markdown-message';
 
 interface RagChatPanelProps {
   activeKb?: KnowledgeBaseDTO;
@@ -32,6 +41,7 @@ interface RagChatPanelProps {
   executionMode: RagExecutionMode;
   topK: number;
   enableHybrid: boolean;
+  llmConfig: UserLLMConfigDTO;
   activeCitation: RagCitationDTO | null;
   onChangeExecutionMode: (mode: RagExecutionMode) => void;
   onChangeTopK: (k: number) => void;
@@ -40,6 +50,7 @@ interface RagChatPanelProps {
   onSelectConversation: (conversationId: string) => void;
   onDeleteConversation: (conversationId: string) => void;
   onNewChat: () => void;
+  onOpenSettings: () => void;
   onSendQuery: (query: string) => Promise<void>;
   onSelectCitation: (citation: RagCitationDTO) => void;
 }
@@ -60,6 +71,7 @@ export function RagChatPanel({
   executionMode,
   topK,
   enableHybrid,
+  llmConfig,
   activeCitation,
   onChangeExecutionMode,
   onChangeTopK,
@@ -68,11 +80,13 @@ export function RagChatPanel({
   onSelectConversation,
   onDeleteConversation,
   onNewChat,
+  onOpenSettings,
   onSendQuery,
   onSelectCitation,
 }: RagChatPanelProps) {
   const [inputQuery, setInputQuery] = React.useState('');
   const messagesEndRef = React.useRef<HTMLDivElement | null>(null);
+  const activeModel = formatActiveModelDisplay(llmConfig);
 
   React.useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -90,50 +104,6 @@ export function RagChatPanel({
       e.preventDefault();
       void handleSubmit();
     }
-  };
-
-  const renderAssistantContent = (content: string, citations?: RagCitationDTO[]) => {
-    if (!citations || citations.length === 0) {
-      return (
-        <div className="whitespace-pre-wrap leading-relaxed text-sm text-zinc-200">{content}</div>
-      );
-    }
-
-    const parts = content.split(/(\[\d+(?:,\s*\d+)*\])/g);
-
-    return (
-      <div className="whitespace-pre-wrap leading-relaxed text-sm text-zinc-200">
-        {parts.map((part, i) => {
-          const match = part.match(/^\[([\d,\s]+)\]$/);
-          if (!match) return <span key={i}>{part}</span>;
-
-          const ids = match[1].split(',').map((s) => parseInt(s.trim(), 10));
-          return (
-            <span key={i} className="inline-flex items-center gap-1 mx-1">
-              {ids.map((id) => {
-                const citation = citations.find((c) => c.citationId === id);
-                const isSelected = activeCitation?.citationId === id;
-                return (
-                  <button
-                    key={id}
-                    type="button"
-                    onClick={() => citation && onSelectCitation(citation)}
-                    title={citation ? `Source: ${citation.documentTitle}` : `Citation [${id}]`}
-                    className={`inline-flex items-center px-1.5 py-0.5 rounded text-[11px] font-mono transition-all cursor-pointer ${
-                      isSelected
-                        ? 'bg-zinc-100 text-zinc-950 font-semibold shadow-xs'
-                        : 'bg-zinc-800 text-zinc-300 border border-zinc-700/80 hover:bg-zinc-700 hover:text-white'
-                    }`}
-                  >
-                    [{id}]
-                  </button>
-                );
-              })}
-            </span>
-          );
-        })}
-      </div>
-    );
   };
 
   return (
@@ -336,55 +306,92 @@ export function RagChatPanel({
                       )}
                     </div>
                   ) : (
-                    <>
-                      <AgentTracePanel steps={msg.agentSteps} isStreaming={msg.isStreaming} />
+                    (() => {
+                      const parsed = splitThinkingAndContent(msg.content);
+                      const recordedModel = formatRecordedModelLabel(msg.modelUsed);
 
-                      {renderAssistantContent(msg.content, msg.citations)}
+                      return (
+                        <>
+                          <AgentTracePanel
+                            steps={msg.agentSteps}
+                            thinkingText={parsed.thinkingText}
+                            isThinkingInProgress={parsed.isThinkingInProgress}
+                            isStreaming={msg.isStreaming}
+                            latencyMs={msg.latencyMs}
+                          />
 
-                      {msg.isStreaming && (
-                        <span className="inline-block h-3 w-1.5 ml-1 bg-zinc-400 animate-cursor align-middle" />
-                      )}
+                          {parsed.answerText && (
+                            <MarkdownMessage
+                              content={parsed.answerText}
+                              citations={msg.citations}
+                              activeCitation={activeCitation}
+                              onSelectCitation={onSelectCitation}
+                            />
+                          )}
 
-                      {msg.citations && msg.citations.length > 0 && (
-                        <div className="pt-2 mt-2 border-t border-zinc-800/80 flex flex-wrap items-center gap-1.5 text-xs">
-                          <span className="text-[11px] text-zinc-500 font-mono">
-                            Verified Evidence:
-                          </span>
-                          {msg.citations.map((c) => (
-                            <button
-                              key={c.citationId}
-                              type="button"
-                              onClick={() => onSelectCitation(c)}
-                              className={`px-2 py-0.5 rounded text-[10px] font-mono transition-all cursor-pointer ${
-                                activeCitation?.citationId === c.citationId
-                                  ? 'bg-zinc-100 text-zinc-950 font-semibold'
-                                  : 'bg-zinc-800 hover:bg-zinc-700 text-zinc-300 border border-zinc-700/80'
-                              }`}
-                            >
-                              [{c.citationId}] {c.documentTitle}
-                            </button>
-                          ))}
-                        </div>
-                      )}
+                          {msg.isStreaming && (
+                            <span className="inline-block h-3 w-1.5 ml-1 bg-zinc-400 animate-cursor align-middle" />
+                          )}
 
-                      {msg.latencyMs !== undefined && (
-                        <div className="flex items-center gap-2 pt-1 text-[10px] text-zinc-500 font-mono">
-                          <span>Synthesized in {msg.latencyMs}ms</span>
-                          <span>·</span>
-                          <span
-                            className={
-                              (msg.groundednessScore ?? 1) >= 0.7
-                                ? 'text-emerald-400'
-                                : 'text-amber-400'
-                            }
-                          >
-                            {msg.groundednessScore !== undefined
-                              ? `${Math.round(msg.groundednessScore * 100)}% Grounded`
-                              : 'Strictly grounded'}
-                          </span>
-                        </div>
-                      )}
-                    </>
+                          {msg.citations && msg.citations.length > 0 && (
+                            <div className="pt-2.5 mt-2.5 border-t border-zinc-800/80 flex flex-wrap items-center gap-1.5 text-xs">
+                              <span className="text-[11px] text-zinc-500 font-mono">
+                                Verified Evidence:
+                              </span>
+                              {msg.citations.map((c) => (
+                                <button
+                                  key={c.citationId}
+                                  type="button"
+                                  onClick={() => onSelectCitation(c)}
+                                  className={`px-2 py-0.5 rounded text-[10px] font-mono transition-all cursor-pointer ${
+                                    activeCitation?.citationId === c.citationId
+                                      ? 'bg-zinc-100 text-zinc-950 font-semibold'
+                                      : 'bg-zinc-800 hover:bg-zinc-700 text-zinc-300 border border-zinc-700/80'
+                                  }`}
+                                >
+                                  [{c.citationId}] {c.documentTitle}
+                                </button>
+                              ))}
+                            </div>
+                          )}
+
+                          {msg.latencyMs !== undefined && (
+                            <div className="flex flex-wrap items-center gap-2 pt-1 text-[10px] text-zinc-500 font-mono">
+                              {recordedModel && (
+                                <>
+                                  <span className="px-1.5 py-0.5 rounded bg-zinc-800/90 border border-zinc-700/80 text-zinc-300">
+                                    {recordedModel}
+                                  </span>
+                                  <span>·</span>
+                                </>
+                              )}
+                              {(msg.executionMode === 'agent' ||
+                                (msg.agentSteps && msg.agentSteps.length > 0)) && (
+                                <>
+                                  <span className="px-1.5 py-0.5 rounded bg-emerald-500/10 border border-emerald-500/30 text-emerald-300">
+                                    Agentic
+                                  </span>
+                                  <span>·</span>
+                                </>
+                              )}
+                              <span>Synthesized in {msg.latencyMs}ms</span>
+                              <span>·</span>
+                              <span
+                                className={
+                                  (msg.groundednessScore ?? 1) >= 0.7
+                                    ? 'text-emerald-400'
+                                    : 'text-amber-400'
+                                }
+                              >
+                                {msg.groundednessScore !== undefined
+                                  ? `${Math.round(msg.groundednessScore * 100)}% Grounded`
+                                  : 'Strictly grounded'}
+                              </span>
+                            </div>
+                          )}
+                        </>
+                      );
+                    })()
                   )}
                 </div>
 
@@ -419,13 +426,26 @@ export function RagChatPanel({
               className="w-full bg-transparent px-4 py-3 text-sm text-zinc-100 placeholder-zinc-500 resize-none focus:outline-none"
             />
 
-            <div className="flex items-center justify-between px-3 pb-2 pt-1">
-              <div className="text-[11px] text-zinc-500 flex items-center gap-2">
-                <span className="hidden sm:inline">Press</span>
-                <kbd className="px-1.5 py-0.5 rounded bg-zinc-800 border border-zinc-700 text-[10px] text-zinc-400 font-mono">
-                  Enter
-                </kbd>
-                <span className="hidden sm:inline">to send, Shift+Enter for new line</span>
+            <div className="flex items-center justify-between gap-2 px-3 pb-2.5 pt-1">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <button
+                  type="button"
+                  onClick={onOpenSettings}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-zinc-800/80 hover:bg-zinc-800 border border-zinc-700/80 text-[11px] text-zinc-200 transition-colors cursor-pointer truncate max-w-[230px]"
+                  title="Switch AI Model or Provider"
+                >
+                  <Sparkles className="h-3 w-3 text-emerald-400 shrink-0" />
+                  <span className="font-medium truncate">{activeModel.modelLabel}</span>
+                  <span className="text-zinc-500 hidden sm:inline">· {activeModel.providerLabel}</span>
+                  <ChevronDown className="h-3 w-3 text-zinc-400 shrink-0" />
+                </button>
+
+                <div className="text-[11px] text-zinc-500 hidden md:flex items-center gap-1.5">
+                  <kbd className="px-1.5 py-0.5 rounded bg-zinc-800 border border-zinc-700 text-[10px] text-zinc-400 font-mono">
+                    Enter
+                  </kbd>
+                  <span>to send</span>
+                </div>
               </div>
 
               <Button
@@ -434,7 +454,7 @@ export function RagChatPanel({
                 size="sm"
                 onClick={() => void handleSubmit()}
                 disabled={isStreaming || !inputQuery.trim() || !selectedKbId}
-                className="h-8 px-3.5 text-xs font-semibold"
+                className="h-8 px-3.5 text-xs font-semibold shrink-0"
               >
                 <span>Send</span>
                 <Send className="h-3 w-3" />

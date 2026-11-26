@@ -1,3 +1,4 @@
+export * from './anthropic.provider';
 export * from './openai.provider';
 export * from './openrouter.provider';
 export * from './groq.provider';

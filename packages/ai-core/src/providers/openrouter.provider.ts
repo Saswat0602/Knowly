@@ -26,6 +26,7 @@ function mapToOpenAIMessage(m: ChatMessage): OpenAI.ChatCompletionMessageParam {
 
 export class OpenRouterProvider implements ILLMProvider {
   readonly providerName = 'openrouter';
+  readonly modelName: string;
   private readonly client: OpenAI;
   private readonly model: string;
 
@@ -46,6 +47,7 @@ export class OpenRouterProvider implements ILLMProvider {
       },
     });
     this.model = options?.model ?? process.env.OPENROUTER_MODEL ?? 'meta-llama/llama-3.3-70b-instruct';
+    this.modelName = this.model;
   }
 
   async chatCompletion(

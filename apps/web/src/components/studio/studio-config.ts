@@ -1,10 +1,17 @@
-import { AgentStepDTO, LLMProviderType, RagCitationDTO, RagExecutionMode } from '@knowly/shared';
+import {
+  AgentStepDTO,
+  LLMProviderType,
+  RagCitationDTO,
+  RagExecutionMode,
+  UserLLMConfigDTO,
+} from '@knowly/shared';
 
 export interface StudioChatMessage {
   id: string;
   role: 'user' | 'assistant';
   content: string;
   executionMode?: RagExecutionMode;
+  modelUsed?: string;
   rewrittenQuery?: string;
   citations?: RagCitationDTO[];
   agentSteps?: AgentStepDTO[];
@@ -24,6 +31,20 @@ export interface ProviderOption {
 }
 
 export const PROVIDER_OPTIONS: ProviderOption[] = [
+  {
+    id: 'anthropic',
+    name: 'Claude (Anthropic)',
+    badge: 'Flagship Reasoning',
+    placeholder: 'sk-ant-... (Get key from console.anthropic.com)',
+    docsUrl: 'https://console.anthropic.com/settings/keys',
+    docsLabel: 'Get Anthropic Key',
+    models: [
+      { id: 'claude-3-5-sonnet-latest', name: 'Claude 3.5 Sonnet' },
+      { id: 'claude-3-7-sonnet-20250219', name: 'Claude 3.7 Sonnet' },
+      { id: 'claude-sonnet-4-20250514', name: 'Claude Sonnet 4' },
+      { id: 'claude-3-5-haiku-latest', name: 'Claude 3.5 Haiku' },
+    ],
+  },
   {
     id: 'groq',
     name: 'Groq',
@@ -109,4 +130,34 @@ export const AGENT_QUICK_PROMPTS = [
   'Compare semantic vector search with full-text search and cross-encoder reranking',
   'List the workspace documents and summarize their architecture specifications',
 ];
+
+export function formatActiveModelDisplay(config: UserLLMConfigDTO): {
+  providerLabel: string;
+  modelLabel: string;
+  isMock: boolean;
+  hasKey: boolean;
+} {
+  const providerDef = PROVIDER_OPTIONS.find((p) => p.id === config.provider);
+  const hasKey = Boolean(config.apiKey?.trim());
+  const isMock = config.provider === 'mock' || (!hasKey && config.provider !== 'custom');
+  const effectiveProvider = isMock ? 'Offline Mock' : providerDef?.name || config.provider;
+  const presetModel = providerDef?.models.find((m) => m.id === config.model)?.name;
+  const modelLabel = isMock
+    ? 'Local Synthesizer'
+    : presetModel || config.model || providerDef?.models[0]?.name || 'Default';
+
+  return { providerLabel: effectiveProvider, modelLabel, isMock, hasKey };
+}
+
+export function formatRecordedModelLabel(modelUsed?: string): string | null {
+  if (!modelUsed) return null;
+  const [, ...rest] = modelUsed.split('/');
+  const rawModel = rest.length > 0 ? rest.join('/') : modelUsed;
+  if (rawModel === 'mock-synthesizer') return 'Local Mock';
+  for (const p of PROVIDER_OPTIONS) {
+    const found = p.models.find((m) => m.id === rawModel);
+    if (found) return found.name;
+  }
+  return rawModel;
+}
 

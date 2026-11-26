@@ -31,6 +31,7 @@ export interface ChatCompletionResult {
 
 export interface ILLMProvider {
   readonly providerName: string;
+  readonly modelName: string;
   chatCompletion(messages: ChatMessage[], options?: ChatCompletionOptions): Promise<ChatCompletionResult>;
   streamChatCompletion(messages: ChatMessage[], options?: ChatCompletionOptions): AsyncIterable<string>;
   structuredOutput<T>(messages: ChatMessage[], schema: z.ZodSchema<T>, options?: ChatCompletionOptions): Promise<T>;

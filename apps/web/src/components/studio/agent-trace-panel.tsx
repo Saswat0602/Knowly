@@ -3,6 +3,7 @@
 import * as React from 'react';
 import { AgentStepDTO, AgentStepType } from '@knowly/shared';
 import {
+  Brain,
   CheckCircle2,
   ChevronDown,
   ChevronRight,
@@ -18,7 +19,10 @@ import {
 
 interface AgentTracePanelProps {
   steps?: AgentStepDTO[];
+  thinkingText?: string;
+  isThinkingInProgress?: boolean;
   isStreaming?: boolean;
+  latencyMs?: number;
 }
 
 const STEP_LABELS: Record<AgentStepType, { label: string; badgeClass: string }> = {
@@ -58,100 +62,138 @@ function StepIcon({ type, status }: { type: AgentStepType; status: AgentStepDTO[
 }
 
 /**
- * Collapsible timeline showing autonomous agent planning, query decomposition,
- * tool executions, and Corrective RAG grading steps.
+ * Claude-style collapsible thinking & reasoning trace supporting both
+ * Module 4 Agent steps and model `<think>...</think>` reasoning blocks.
  */
-export function AgentTracePanel({ steps, isStreaming }: AgentTracePanelProps) {
-  const [expanded, setExpanded] = React.useState(Boolean(isStreaming));
+export function AgentTracePanel({
+  steps,
+  thinkingText,
+  isThinkingInProgress,
+  isStreaming,
+  latencyMs,
+}: AgentTracePanelProps) {
+  const hasSteps = Boolean(steps && steps.length > 0);
+  const hasThinking = Boolean(thinkingText && thinkingText.trim().length > 0);
+  const [expanded, setExpanded] = React.useState(false);
+  const userToggledRef = React.useRef(false);
+
+  const runningStep = steps?.find((s) => s.status === 'running');
+  const isActivelyThinking = Boolean(runningStep || isThinkingInProgress || (isStreaming && hasSteps && latencyMs === undefined));
 
   React.useEffect(() => {
-    if (isStreaming && steps && steps.length > 0) {
+    if (userToggledRef.current) return;
+    if (isActivelyThinking) {
       setExpanded(true);
+    } else if (!isStreaming && (hasSteps || hasThinking)) {
+      setExpanded(false);
     }
-  }, [isStreaming, steps?.length]);
+  }, [isActivelyThinking, isStreaming, hasSteps, hasThinking]);
 
-  if (!steps || steps.length === 0) return null;
+  if (!hasSteps && !hasThinking) return null;
 
-  const hasRunning = steps.some((s) => s.status === 'running');
+  const durationText =
+    latencyMs !== undefined ? `${(latencyMs / 1000).toFixed(latencyMs >= 1000 ? 1 : 2)}s` : null;
+
+  const summaryTitle = isActivelyThinking
+    ? runningStep
+      ? `Thinking · ${runningStep.title}...`
+      : 'Thinking...'
+    : durationText
+      ? `Thought for ${durationText}`
+      : 'Reasoning & Thinking';
+
+  const handleToggle = () => {
+    userToggledRef.current = true;
+    setExpanded((prev) => !prev);
+  };
 
   return (
-    <div className="mb-3 rounded-lg border border-zinc-800 bg-zinc-950/70 overflow-hidden">
+    <div className="mb-3 rounded-xl border border-zinc-800/90 bg-[#0B0D13] overflow-hidden">
       <button
         type="button"
-        onClick={() => setExpanded((prev) => !prev)}
-        className="w-full flex items-center justify-between px-3 py-2 text-xs hover:bg-zinc-900/70 transition-colors cursor-pointer"
+        onClick={handleToggle}
+        className="w-full flex items-center justify-between px-3.5 py-2 text-xs hover:bg-zinc-900/70 transition-colors cursor-pointer"
         aria-expanded={expanded}
       >
         <div className="flex items-center gap-2 min-w-0">
-          {hasRunning || isStreaming ? (
+          {isActivelyThinking ? (
             <Loader2 className="h-3.5 w-3.5 text-amber-400 animate-spin shrink-0" />
           ) : (
-            <Cpu className="h-3.5 w-3.5 text-emerald-400 shrink-0" />
+            <Brain className="h-3.5 w-3.5 text-zinc-400 shrink-0" />
           )}
-          <span className="font-medium text-zinc-200 truncate">
-            {hasRunning ? 'Agent Workflow Running' : 'Agent Reasoning Trace'}
-          </span>
-          <span className="px-1.5 py-0.5 rounded bg-zinc-800 border border-zinc-700/80 text-[10px] font-mono text-zinc-400">
-            {steps.length} {steps.length === 1 ? 'step' : 'steps'}
-          </span>
+          <span className="font-medium text-zinc-300 truncate">{summaryTitle}</span>
+          {hasSteps && steps && (
+            <span className="px-1.5 py-0.5 rounded bg-zinc-800/90 border border-zinc-700/80 text-[10px] font-mono text-zinc-400 shrink-0">
+              {steps.length} {steps.length === 1 ? 'step' : 'steps'}
+            </span>
+          )}
         </div>
 
-        {expanded ? (
-          <ChevronDown className="h-3.5 w-3.5 text-zinc-500 shrink-0" />
-        ) : (
-          <ChevronRight className="h-3.5 w-3.5 text-zinc-500 shrink-0" />
-        )}
+        <div className="flex items-center gap-1.5 text-[11px] text-zinc-500 shrink-0">
+          <span className="hidden sm:inline">{expanded ? 'Hide' : 'Show thinking'}</span>
+          {expanded ? (
+            <ChevronDown className="h-3.5 w-3.5" />
+          ) : (
+            <ChevronRight className="h-3.5 w-3.5" />
+          )}
+        </div>
       </button>
 
       {expanded && (
-        <div className="border-t border-zinc-800/80 px-3 py-2.5 space-y-2">
-          {steps.map((step) => {
-            const meta = STEP_LABELS[step.type];
-            return (
-              <div
-                key={step.id}
-                className="flex items-start gap-2.5 text-xs bg-zinc-900/40 rounded-md px-2.5 py-2 border border-zinc-800/60"
-              >
-                <div className="mt-0.5">
-                  <StepIcon type={step.type} status={step.status} />
-                </div>
+        <div className="border-t border-zinc-800/80 px-3.5 py-3 space-y-2.5 bg-[#090B10]">
+          {hasThinking && thinkingText && (
+            <div className="rounded-lg border border-zinc-800/80 bg-zinc-900/40 p-2.5 text-xs text-zinc-300 whitespace-pre-wrap leading-relaxed font-mono">
+              {thinkingText}
+            </div>
+          )}
 
-                <div className="flex-1 min-w-0 space-y-1">
-                  <div className="flex flex-wrap items-center justify-between gap-1.5">
-                    <div className="flex items-center gap-1.5 min-w-0">
-                      <span
-                        className={`px-1.5 py-0.5 rounded border text-[10px] font-mono ${meta.badgeClass}`}
-                      >
-                        {meta.label}
-                      </span>
-                      <span className="font-medium text-zinc-200 truncate">{step.title}</span>
-                    </div>
-
-                    {step.durationMs !== undefined && (
-                      <span className="text-[10px] font-mono text-zinc-500 shrink-0">
-                        {step.durationMs}ms
-                      </span>
-                    )}
+          {hasSteps &&
+            steps?.map((step) => {
+              const meta = STEP_LABELS[step.type];
+              return (
+                <div
+                  key={step.id}
+                  className="flex items-start gap-2.5 text-xs bg-zinc-900/45 rounded-lg px-3 py-2 border border-zinc-800/70"
+                >
+                  <div className="mt-0.5">
+                    <StepIcon type={step.type} status={step.status} />
                   </div>
 
-                  {step.toolArgs && Object.keys(step.toolArgs).length > 0 && (
-                    <div className="text-[10px] font-mono text-zinc-400 truncate">
-                      args: {JSON.stringify(step.toolArgs)}
-                    </div>
-                  )}
+                  <div className="flex-1 min-w-0 space-y-1">
+                    <div className="flex flex-wrap items-center justify-between gap-1.5">
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <span
+                          className={`px-1.5 py-0.5 rounded border text-[10px] font-mono ${meta.badgeClass}`}
+                        >
+                          {meta.label}
+                        </span>
+                        <span className="font-medium text-zinc-200 truncate">{step.title}</span>
+                      </div>
 
-                  {(step.resultSummary || step.detail) && (
-                    <div className="text-[11px] text-zinc-400 leading-relaxed break-words">
-                      {step.resultSummary || step.detail}
+                      {step.durationMs !== undefined && (
+                        <span className="text-[10px] font-mono text-zinc-500 shrink-0">
+                          {step.durationMs}ms
+                        </span>
+                      )}
                     </div>
-                  )}
+
+                    {step.toolArgs && Object.keys(step.toolArgs).length > 0 && (
+                      <div className="text-[10px] font-mono text-zinc-400 truncate">
+                        args: {JSON.stringify(step.toolArgs)}
+                      </div>
+                    )}
+
+                    {(step.resultSummary || step.detail) && (
+                      <div className="text-[11px] text-zinc-400 leading-relaxed break-words">
+                        {step.resultSummary || step.detail}
+                      </div>
+                    )}
+                  </div>
                 </div>
-              </div>
-            );
-          })}
+              );
+            })}
         </div>
       )}
     </div>
   );
 }
-

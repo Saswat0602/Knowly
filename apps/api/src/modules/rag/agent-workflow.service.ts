@@ -125,6 +125,7 @@ export class AgentWorkflowService {
       });
 
       const latencyMs = Date.now() - startTime;
+      const modelUsed = `${provider.providerName}/${provider.modelName}`;
       const groundednessScore = computeGroundednessScore(completion.content, workflow.citations);
 
       await this.conversations.appendTurn({
@@ -134,6 +135,7 @@ export class AgentWorkflowService {
         citations: workflow.citations,
         agentSteps: workflow.steps,
         executionMode: 'agent',
+        modelUsed,
         groundednessScore,
         latencyMs,
       });
@@ -143,6 +145,7 @@ export class AgentWorkflowService {
         citations: workflow.citations,
         latencyMs,
         executionMode: 'agent',
+        modelUsed,
         conversationId,
         agentSteps: workflow.steps,
         groundednessScore,
@@ -187,7 +190,8 @@ export class AgentWorkflowService {
       return;
     }
 
-    yield { type: 'meta', conversationId, executionMode: 'agent' };
+    const modelUsed = `${provider.providerName}/${provider.modelName}`;
+    yield { type: 'meta', conversationId, executionMode: 'agent', modelUsed };
 
     const queue = new AsyncEventQueue<RagStreamEvent>();
     const runner = new AgentWorkflowRunner(provider);
@@ -248,6 +252,7 @@ export class AgentWorkflowService {
       citations: workflow.citations,
       agentSteps: workflow.steps,
       executionMode: 'agent',
+      modelUsed,
       groundednessScore,
       latencyMs,
     });
@@ -258,6 +263,7 @@ export class AgentWorkflowService {
       conversationId,
       groundednessScore,
       executionMode: 'agent',
+      modelUsed,
     };
   }
 }

@@ -18,9 +18,9 @@ import { StudioChatMessage } from '@/components/studio/studio-config';
 const LLM_STORAGE_KEY = 'knowly_user_llm_config';
 
 const DEFAULT_LLM_CONFIG: UserLLMConfigDTO = {
-  provider: 'groq',
+  provider: 'mock',
   apiKey: '',
-  model: 'llama-3.3-70b-versatile',
+  model: 'mock',
 };
 
 /**
@@ -77,6 +77,7 @@ export function useRagChat(onCitationsReceived?: (citations: RagCitationDTO[]) =
         role: m.role,
         content: m.content,
         executionMode: m.executionMode,
+        modelUsed: m.modelUsed,
         rewrittenQuery: m.rewrittenQuery,
         citations: m.citations,
         agentSteps: m.agentSteps,
@@ -179,6 +180,13 @@ export function useRagChat(onCitationsReceived?: (citations: RagCitationDTO[]) =
           if (meta.conversationId) {
             setActiveConversationId(meta.conversationId);
           }
+          if (meta.modelUsed) {
+            setMessages((prev) =>
+              prev.map((msg) =>
+                msg.id === botMsgId ? { ...msg, modelUsed: meta.modelUsed } : msg,
+              ),
+            );
+          }
           if (meta.rewrittenQuery) {
             setMessages((prev) =>
               prev.map((msg) =>
@@ -224,6 +232,7 @@ export function useRagChat(onCitationsReceived?: (citations: RagCitationDTO[]) =
                     ...msg,
                     latencyMs,
                     groundednessScore: meta?.groundednessScore,
+                    modelUsed: meta?.modelUsed ?? msg.modelUsed,
                     isStreaming: false,
                   }
                 : msg,

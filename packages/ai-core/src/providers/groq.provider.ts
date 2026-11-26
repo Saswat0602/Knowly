@@ -26,6 +26,7 @@ function mapToOpenAIMessage(m: ChatMessage): OpenAI.ChatCompletionMessageParam {
 
 export class GroqProvider implements ILLMProvider {
   readonly providerName = 'groq';
+  readonly modelName: string;
   private readonly client: OpenAI;
   private readonly model: string;
 
@@ -36,6 +37,7 @@ export class GroqProvider implements ILLMProvider {
       apiKey: apiKey,
     });
     this.model = options?.model ?? process.env.GROQ_MODEL ?? 'llama-3.3-70b-versatile';
+    this.modelName = this.model;
   }
 
   async chatCompletion(

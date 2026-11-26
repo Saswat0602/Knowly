@@ -26,6 +26,7 @@ function mapToOpenAIMessage(m: ChatMessage): OpenAI.ChatCompletionMessageParam {
 
 export class GoogleGeminiProvider implements ILLMProvider {
   readonly providerName = 'gemini';
+  readonly modelName: string;
   private readonly client: OpenAI;
   private readonly model: string;
 
@@ -36,6 +37,7 @@ export class GoogleGeminiProvider implements ILLMProvider {
       apiKey: apiKey,
     });
     this.model = options?.model ?? process.env.GEMINI_MODEL ?? 'gemini-2.0-flash';
+    this.modelName = this.model;
   }
 
   async chatCompletion(

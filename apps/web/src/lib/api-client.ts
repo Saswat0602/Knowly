@@ -306,6 +306,7 @@ export async function streamRag(
       conversationId?: string;
       rewrittenQuery?: string;
       executionMode?: RagExecutionMode;
+      modelUsed?: string;
     }) => void;
     onAgentStep?: (step: AgentStepDTO) => void;
     onToken: (token: string) => void;
@@ -316,6 +317,7 @@ export async function streamRag(
         conversationId?: string;
         groundednessScore?: number;
         executionMode?: RagExecutionMode;
+        modelUsed?: string;
       },
     ) => void;
     onError: (err: string) => void;
@@ -356,6 +358,7 @@ export async function streamRag(
               conversationId: event.conversationId,
               rewrittenQuery: event.rewrittenQuery,
               executionMode: event.executionMode,
+              modelUsed: event.modelUsed,
             });
           } else if (event.type === 'agent_step') {
             callbacks.onAgentStep?.(event.step);
@@ -368,6 +371,7 @@ export async function streamRag(
               conversationId: event.conversationId,
               groundednessScore: event.groundednessScore,
               executionMode: event.executionMode,
+              modelUsed: event.modelUsed,
             });
           } else if (event.type === 'error') {
             callbacks.onError(event.message);

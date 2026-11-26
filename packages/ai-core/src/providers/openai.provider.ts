@@ -27,6 +27,7 @@ function mapToOpenAIMessage(m: ChatMessage): OpenAI.ChatCompletionMessageParam {
 
 export class OpenAIProvider implements ILLMProvider, IEmbeddingProvider {
   readonly providerName = 'openai';
+  readonly modelName: string;
   readonly dimensions: number;
   private readonly client: OpenAI;
   private readonly chatModel: string;
@@ -42,6 +43,7 @@ export class OpenAIProvider implements ILLMProvider, IEmbeddingProvider {
       apiKey: options?.apiKey ?? process.env.OPENAI_API_KEY,
     });
     this.chatModel = options?.chatModel ?? 'gpt-4o-mini';
+    this.modelName = this.chatModel;
     this.embeddingModel = options?.embeddingModel ?? 'text-embedding-3-small';
     this.dimensions = options?.dimensions ?? 1536;
   }

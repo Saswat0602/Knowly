@@ -59,6 +59,7 @@ export class ConversationService {
       role: m.role as 'user' | 'assistant',
       content: m.content,
       executionMode: (m.executionMode as RagExecutionMode | null) ?? undefined,
+      modelUsed: m.modelUsed ?? undefined,
       rewrittenQuery: m.rewrittenQuery ?? undefined,
       citations: (m.citations as unknown as RagCitationDTO[]) ?? undefined,
       agentSteps: (m.agentSteps as unknown as AgentStepDTO[]) ?? undefined,
@@ -162,6 +163,7 @@ export class ConversationService {
     citations: RagCitationDTO[];
     agentSteps?: AgentStepDTO[];
     executionMode?: RagExecutionMode;
+    modelUsed?: string;
     groundednessScore: number;
     latencyMs: number;
   }): Promise<void> {
@@ -183,6 +185,7 @@ export class ConversationService {
           role: 'assistant',
           content: params.assistantAnswer,
           executionMode: params.executionMode ?? 'standard',
+          modelUsed: params.modelUsed ?? null,
           citations: params.citations as unknown as object,
           agentSteps: params.agentSteps ? (params.agentSteps as unknown as object) : undefined,
           groundednessScore: params.groundednessScore,

@@ -156,6 +156,7 @@ export function KnowlyStudio({ initialKbs }: KnowlyStudioProps) {
           executionMode={ragState.executionMode}
           topK={ragState.topK}
           enableHybrid={ragState.enableHybrid}
+          llmConfig={ragState.llmConfig}
           activeCitation={activeCitation}
           onChangeExecutionMode={ragState.setExecutionMode}
           onChangeTopK={ragState.setTopK}
@@ -167,6 +168,7 @@ export function KnowlyStudio({ initialKbs }: KnowlyStudioProps) {
             ragState.startNewChat();
             setActiveCitation(null);
           }}
+          onOpenSettings={() => setShowSettingsModal(true)}
           onSendQuery={(q) => ragState.sendQuery(kbState.selectedKbId, q, kbState.scopedDocIds)}
           onSelectCitation={handleSelectCitation}
         />

@@ -534,6 +534,7 @@ export class RagService {
       });
 
       const latencyMs = Date.now() - startTime;
+      const modelUsed = `${provider.providerName}/${provider.modelName}`;
       const groundednessScore = computeGroundednessScore(completion.content, citations);
 
       await this.conversations.appendTurn({
@@ -542,6 +543,7 @@ export class RagService {
         rewrittenQuery,
         assistantAnswer: completion.content,
         citations,
+        modelUsed,
         groundednessScore,
         latencyMs,
       });
@@ -550,6 +552,8 @@ export class RagService {
         answer: completion.content,
         citations,
         latencyMs,
+        executionMode: 'standard',
+        modelUsed,
         conversationId,
         rewrittenQuery,
         groundednessScore,
@@ -585,8 +589,9 @@ export class RagService {
     }
 
     const { provider, conversationId, rewrittenQuery, citations, messages } = prepared;
+    const modelUsed = `${provider.providerName}/${provider.modelName}`;
 
-    yield { type: 'meta', conversationId, rewrittenQuery };
+    yield { type: 'meta', conversationId, rewrittenQuery, executionMode: 'standard', modelUsed };
     yield { type: 'citations', citations };
 
     let fullAnswer = '';
@@ -614,10 +619,18 @@ export class RagService {
       rewrittenQuery,
       assistantAnswer: fullAnswer,
       citations,
+      modelUsed,
       groundednessScore,
       latencyMs,
     });
 
-    yield { type: 'done', latencyMs, conversationId, groundednessScore };
+    yield {
+      type: 'done',
+      latencyMs,
+      conversationId,
+      groundednessScore,
+      executionMode: 'standard',
+      modelUsed,
+    };
   }
 }

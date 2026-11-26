@@ -113,6 +113,7 @@ model ChatMessage {
   role              String
   content           String       @db.Text
   executionMode     String?      @default("standard") @map("execution_mode")
+  modelUsed         String?      @map("model_used")
   rewrittenQuery    String?      @map("rewritten_query")
   citations         Json?
   agentSteps        Json?        @map("agent_steps")

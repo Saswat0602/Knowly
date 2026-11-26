@@ -9,6 +9,7 @@ import {
 
 export class MockAIProvider implements ILLMProvider, IEmbeddingProvider {
   readonly providerName = 'mock';
+  readonly modelName = 'mock-synthesizer';
   readonly dimensions: number;
 
   constructor(dimensions = 1536) {

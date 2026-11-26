@@ -135,7 +135,14 @@ export interface RagCitationDTO {
   relevanceScore: number;
 }
 
-export type LLMProviderType = 'openrouter' | 'groq' | 'gemini' | 'openai' | 'custom' | 'mock';
+export type LLMProviderType =
+  | 'anthropic'
+  | 'openrouter'
+  | 'groq'
+  | 'gemini'
+  | 'openai'
+  | 'custom'
+  | 'mock';
 
 export interface UserLLMConfigDTO {
   provider: LLMProviderType;
@@ -182,6 +189,7 @@ export interface ConversationMessageDTO {
   role: 'user' | 'assistant';
   content: string;
   executionMode?: RagExecutionMode;
+  modelUsed?: string;
   rewrittenQuery?: string;
   citations?: RagCitationDTO[];
   agentSteps?: AgentStepDTO[];
@@ -224,6 +232,7 @@ export interface RagQueryResponseDTO {
   citations: RagCitationDTO[];
   latencyMs: number;
   executionMode?: RagExecutionMode;
+  modelUsed?: string;
   conversationId?: string;
   rewrittenQuery?: string;
   agentSteps?: AgentStepDTO[];
@@ -237,7 +246,13 @@ export interface RagQueryResponseDTO {
 }
 
 export type RagStreamEvent =
-  | { type: 'meta'; conversationId?: string; rewrittenQuery?: string; executionMode?: RagExecutionMode }
+  | {
+      type: 'meta';
+      conversationId?: string;
+      rewrittenQuery?: string;
+      executionMode?: RagExecutionMode;
+      modelUsed?: string;
+    }
   | { type: 'agent_step'; step: AgentStepDTO }
   | { type: 'token'; token: string }
   | { type: 'citations'; citations: RagCitationDTO[] }
@@ -247,6 +262,7 @@ export type RagStreamEvent =
       conversationId?: string;
       groundednessScore?: number;
       executionMode?: RagExecutionMode;
+      modelUsed?: string;
     }
   | { type: 'error'; message: string };
 
