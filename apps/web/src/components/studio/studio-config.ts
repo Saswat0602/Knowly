@@ -1,11 +1,13 @@
-import { LLMProviderType, RagCitationDTO } from '@knowly/shared';
+import { AgentStepDTO, LLMProviderType, RagCitationDTO, RagExecutionMode } from '@knowly/shared';
 
 export interface StudioChatMessage {
   id: string;
   role: 'user' | 'assistant';
   content: string;
+  executionMode?: RagExecutionMode;
   rewrittenQuery?: string;
   citations?: RagCitationDTO[];
+  agentSteps?: AgentStepDTO[];
   groundednessScore?: number;
   latencyMs?: number;
   isStreaming?: boolean;
@@ -99,5 +101,12 @@ export const QUICK_PROMPTS = [
   'Explain the document ingestion and chunking pipeline',
   'What are the key technical specifications of Knowly?',
   'Summarize the uploaded engineering documents',
+];
+
+export const AGENT_QUICK_PROMPTS = [
+  'List all indexed documents and compare the ingestion pipeline vs vector retrieval',
+  'Explain ChromaDB and pgvector usage and calculate 384 * 4 bytes per vector',
+  'Compare semantic vector search with full-text search and cross-encoder reranking',
+  'List the workspace documents and summarize their architecture specifications',
 ];
 

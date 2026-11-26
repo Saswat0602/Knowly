@@ -1,10 +1,25 @@
 'use client';
 
 import * as React from 'react';
-import { ConversationDTO, KnowledgeBaseDTO, RagCitationDTO } from '@knowly/shared';
+import {
+  ConversationDTO,
+  KnowledgeBaseDTO,
+  RagCitationDTO,
+  RagExecutionMode,
+} from '@knowly/shared';
 import { Button, Select } from '@knowly/ui';
-import { ArrowRight, Bot, MessageSquarePlus, Send, Sparkles, Trash2, User } from 'lucide-react';
-import { QUICK_PROMPTS, StudioChatMessage } from './studio-config';
+import {
+  ArrowRight,
+  Bot,
+  Cpu,
+  MessageSquarePlus,
+  Send,
+  Sparkles,
+  Trash2,
+  User,
+} from 'lucide-react';
+import { AGENT_QUICK_PROMPTS, QUICK_PROMPTS, StudioChatMessage } from './studio-config';
+import { AgentTracePanel } from './agent-trace-panel';
 
 interface RagChatPanelProps {
   activeKb?: KnowledgeBaseDTO;
@@ -14,9 +29,11 @@ interface RagChatPanelProps {
   conversations: ConversationDTO[];
   activeConversationId?: string;
   isStreaming: boolean;
+  executionMode: RagExecutionMode;
   topK: number;
   enableHybrid: boolean;
   activeCitation: RagCitationDTO | null;
+  onChangeExecutionMode: (mode: RagExecutionMode) => void;
   onChangeTopK: (k: number) => void;
   onToggleHybrid: () => void;
   onClearDocScope: () => void;
@@ -40,9 +57,11 @@ export function RagChatPanel({
   conversations,
   activeConversationId,
   isStreaming,
+  executionMode,
   topK,
   enableHybrid,
   activeCitation,
+  onChangeExecutionMode,
   onChangeTopK,
   onToggleHybrid,
   onClearDocScope,
@@ -167,6 +186,38 @@ export function RagChatPanel({
             </div>
           )}
 
+          <div
+            className="inline-flex items-center rounded-md border border-zinc-800 bg-zinc-900 p-0.5"
+            role="group"
+            aria-label="Execution mode"
+          >
+            <button
+              type="button"
+              onClick={() => onChangeExecutionMode('standard')}
+              className={`px-2 py-0.5 rounded text-[11px] font-medium transition-colors cursor-pointer ${
+                executionMode === 'standard'
+                  ? 'bg-zinc-800 text-white shadow-xs'
+                  : 'text-zinc-500 hover:text-zinc-300'
+              }`}
+              title="Fast single-pass Hybrid RAG"
+            >
+              Standard
+            </button>
+            <button
+              type="button"
+              onClick={() => onChangeExecutionMode('agent')}
+              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-medium transition-colors cursor-pointer ${
+                executionMode === 'agent'
+                  ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 shadow-xs'
+                  : 'text-zinc-500 hover:text-zinc-300'
+              }`}
+              title="Multi-step Autonomous Agent with Query Decomposition, Tools, and CRAG Verification"
+            >
+              <Cpu className="h-3 w-3" />
+              <span>Agentic</span>
+            </button>
+          </div>
+
           <button
             type="button"
             onClick={onToggleHybrid}
@@ -219,20 +270,26 @@ export function RagChatPanel({
                   <Sparkles className="h-4.5 w-4.5" />
                 </div>
                 <h3 className="text-base sm:text-lg font-semibold text-white tracking-tight">
-                  Ask anything across your Knowledge Base
+                  {executionMode === 'agent'
+                    ? 'Autonomous Agentic Research across your Knowledge Base'
+                    : 'Ask anything across your Knowledge Base'}
                 </h3>
                 <p className="text-xs text-zinc-400 max-w-lg mx-auto leading-relaxed">
-                  Multi-turn retrieval with contextual query rewriting, hybrid RRF search, neural
-                  cross-encoder reranking, and strict grounded citations.
+                  {executionMode === 'agent'
+                    ? 'Decomposes complex questions, invokes search, catalog, and math tools, grades evidence via Corrective RAG, and streams a grounded synthesis.'
+                    : 'Multi-turn retrieval with contextual query rewriting, hybrid RRF search, neural cross-encoder reranking, and strict grounded citations.'}
                 </p>
               </div>
 
               <div className="space-y-2 pt-2">
                 <div className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500 text-center">
-                  Suggested Technical Queries
+                  {executionMode === 'agent'
+                    ? 'Suggested Multi-Step Agent Queries'
+                    : 'Suggested Technical Queries'}
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                  {QUICK_PROMPTS.map((prompt, idx) => (
+                  {(executionMode === 'agent' ? AGENT_QUICK_PROMPTS : QUICK_PROMPTS).map(
+                    (prompt, idx) => (
                     <button
                       key={idx}
                       type="button"
@@ -280,6 +337,8 @@ export function RagChatPanel({
                     </div>
                   ) : (
                     <>
+                      <AgentTracePanel steps={msg.agentSteps} isStreaming={msg.isStreaming} />
+
                       {renderAssistantContent(msg.content, msg.citations)}
 
                       {msg.isStreaming && (

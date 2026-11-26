@@ -101,7 +101,7 @@ export class RagService {
    * Resolves the LLM provider to use for a request.
    * Prioritizes user credentials configured dynamically in the UI.
    */
-  private resolveLLMProvider(customConfig?: UserLLMConfigDTO): ILLMProvider {
+  resolveLLMProvider(customConfig?: UserLLMConfigDTO): ILLMProvider {
     if (!customConfig || !customConfig.provider) {
       return this.llmProvider;
     }
@@ -134,12 +134,12 @@ export class RagService {
     return createDynamicLLMProvider(customConfig);
   }
 
-  private formatProviderError(providerName: string, err: unknown): string {
+  formatProviderError(providerName: string, err: unknown): string {
     const rawMsg = err instanceof Error ? err.message : String(err);
     return `[${providerName}] LLM request failed: ${rawMsg}`;
   }
 
-  private async verifyKnowledgeBaseAccess(
+  async verifyKnowledgeBaseAccess(
     knowledgeBaseId: string,
     organizationId?: string,
   ): Promise<void> {

@@ -14,7 +14,12 @@ import {
   IsIn,
 } from 'class-validator';
 import { Type } from 'class-transformer';
-import { LLMProviderType, UserLLMConfigDTO, ConversationHistoryTurn } from '@knowly/shared';
+import {
+  LLMProviderType,
+  UserLLMConfigDTO,
+  ConversationHistoryTurn,
+  RagExecutionMode,
+} from '@knowly/shared';
 
 export class ConversationTurnDto implements ConversationHistoryTurn {
   @ApiProperty({ enum: ['user', 'assistant'] })
@@ -76,6 +81,28 @@ export class RagQueryDto {
   @IsString()
   @MinLength(1, { message: 'Query cannot be empty' })
   query!: string;
+
+  @ApiPropertyOptional({
+    description: 'Execution mode: standard single-shot RAG or autonomous multi-step agent',
+    enum: ['standard', 'agent'],
+    default: 'standard',
+  })
+  @IsOptional()
+  @IsIn(['standard', 'agent'])
+  mode?: RagExecutionMode = 'standard';
+
+  @ApiPropertyOptional({
+    description: 'Maximum Corrective RAG / tool iterations when mode=agent',
+    default: 3,
+    minimum: 1,
+    maximum: 6,
+  })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(6)
+  maxAgentSteps?: number = 3;
 
   @ApiPropertyOptional({
     description: 'Number of top relevant chunks to retrieve',

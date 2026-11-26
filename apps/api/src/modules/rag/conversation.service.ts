@@ -1,11 +1,13 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import {
+  AgentStepDTO,
   ConversationDTO,
   ConversationHistoryTurn,
   ConversationMessageDTO,
   DEFAULT_WORKSPACE_ORG_ID,
   RagCitationDTO,
+  RagExecutionMode,
 } from '@knowly/shared';
 
 /**
@@ -56,8 +58,10 @@ export class ConversationService {
       conversationId: m.conversationId,
       role: m.role as 'user' | 'assistant',
       content: m.content,
+      executionMode: (m.executionMode as RagExecutionMode | null) ?? undefined,
       rewrittenQuery: m.rewrittenQuery ?? undefined,
       citations: (m.citations as unknown as RagCitationDTO[]) ?? undefined,
+      agentSteps: (m.agentSteps as unknown as AgentStepDTO[]) ?? undefined,
       groundednessScore: m.groundednessScore ?? undefined,
       latencyMs: m.latencyMs ?? undefined,
       createdAt: m.createdAt.toISOString(),
@@ -156,6 +160,8 @@ export class ConversationService {
     rewrittenQuery?: string;
     assistantAnswer: string;
     citations: RagCitationDTO[];
+    agentSteps?: AgentStepDTO[];
+    executionMode?: RagExecutionMode;
     groundednessScore: number;
     latencyMs: number;
   }): Promise<void> {
@@ -167,6 +173,7 @@ export class ConversationService {
           conversationId: params.conversationId,
           role: 'user',
           content: params.userQuery,
+          executionMode: params.executionMode ?? 'standard',
           rewrittenQuery: params.rewrittenQuery ?? null,
         },
       }),
@@ -175,7 +182,9 @@ export class ConversationService {
           conversationId: params.conversationId,
           role: 'assistant',
           content: params.assistantAnswer,
+          executionMode: params.executionMode ?? 'standard',
           citations: params.citations as unknown as object,
+          agentSteps: params.agentSteps ? (params.agentSteps as unknown as object) : undefined,
           groundednessScore: params.groundednessScore,
           latencyMs: params.latencyMs,
         },

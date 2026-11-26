@@ -149,13 +149,42 @@ export interface ConversationHistoryTurn {
   content: string;
 }
 
+export type RagExecutionMode = 'standard' | 'agent';
+
+export type AgentStepType =
+  | 'plan'
+  | 'decompose'
+  | 'tool_call'
+  | 'tool_result'
+  | 'evaluate'
+  | 'reformulate'
+  | 'synthesize';
+
+export type AgentStepStatus = 'running' | 'completed' | 'failed';
+
+export interface AgentStepDTO {
+  id: string;
+  stepNumber: number;
+  type: AgentStepType;
+  title: string;
+  detail?: string;
+  toolName?: string;
+  toolArgs?: Record<string, unknown>;
+  resultSummary?: string;
+  status: AgentStepStatus;
+  durationMs?: number;
+  timestamp: string;
+}
+
 export interface ConversationMessageDTO {
   id: string;
   conversationId: string;
   role: 'user' | 'assistant';
   content: string;
+  executionMode?: RagExecutionMode;
   rewrittenQuery?: string;
   citations?: RagCitationDTO[];
+  agentSteps?: AgentStepDTO[];
   groundednessScore?: number;
   latencyMs?: number;
   createdAt: string;
@@ -175,6 +204,8 @@ export interface ConversationDTO {
 export interface RagQueryRequestDTO {
   knowledgeBaseId: string;
   query: string;
+  mode?: RagExecutionMode;
+  maxAgentSteps?: number;
   topK?: number;
   minScore?: number;
   stream?: boolean;
@@ -192,8 +223,10 @@ export interface RagQueryResponseDTO {
   answer: string;
   citations: RagCitationDTO[];
   latencyMs: number;
+  executionMode?: RagExecutionMode;
   conversationId?: string;
   rewrittenQuery?: string;
+  agentSteps?: AgentStepDTO[];
   groundednessScore?: number;
   tokensUsed?: {
     promptTokens: number;
@@ -204,10 +237,17 @@ export interface RagQueryResponseDTO {
 }
 
 export type RagStreamEvent =
-  | { type: 'meta'; conversationId?: string; rewrittenQuery?: string }
+  | { type: 'meta'; conversationId?: string; rewrittenQuery?: string; executionMode?: RagExecutionMode }
+  | { type: 'agent_step'; step: AgentStepDTO }
   | { type: 'token'; token: string }
   | { type: 'citations'; citations: RagCitationDTO[] }
-  | { type: 'done'; latencyMs: number; conversationId?: string; groundednessScore?: number }
+  | {
+      type: 'done';
+      latencyMs: number;
+      conversationId?: string;
+      groundednessScore?: number;
+      executionMode?: RagExecutionMode;
+    }
   | { type: 'error'; message: string };
 
 

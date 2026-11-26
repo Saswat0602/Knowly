@@ -15,22 +15,147 @@ export class MockAIProvider implements ILLMProvider, IEmbeddingProvider {
     this.dimensions = dimensions;
   }
 
-  private synthesizeRagResponse(userPrompt: string): string {
+  private extractUserQuestion(userPrompt: string): string {
+    const marker = 'USER QUESTION:\n';
+    const idx = userPrompt.indexOf(marker);
+    if (idx >= 0) {
+      return userPrompt.slice(idx + marker.length).split('\n\n')[0]?.trim() ?? '';
+    }
+    return userPrompt.trim();
+  }
+
+  private synthesizeAgentPlannerJson(userPrompt: string): string {
+    const query = this.extractUserQuestion(userPrompt);
+    const toolCalls: Array<{ toolName: string; args: Record<string, unknown>; rationale: string }> = [];
+
+    if (/\b(list|what documents|which files|inventory|catalog)\b/i.test(query)) {
+      toolCalls.push({
+        toolName: 'list_knowledge_documents',
+        args: {},
+        rationale: 'Inspect available documents in the knowledge base',
+      });
+    }
+
+    const mathMatch = query.match(
+      /(\d+(?:\.\d+)?\s*[+\-*/%^]\s*\d+(?:\.\d+)?(?:\s*[+\-*/%^]\s*\d+(?:\.\d+)?)*)/,
+    );
+    if (mathMatch?.[1]) {
+      toolCalls.push({
+        toolName: 'calculate_expression',
+        args: { expression: mathMatch[1] },
+        rationale: 'Compute exact numerical result deterministically',
+      });
+    }
+
+    const subQueries = query
+      .split(/\b(?:and also|and compare|compared to|versus|vs\.?|,\s*and)\b/i)
+      .map((s) => s.trim())
+      .filter((s) => s.length >= 8 && !/^\d+\s*[+\-*/%^]/.test(s))
+      .slice(0, 3);
+
+    if (subQueries.length > 1) {
+      for (const sq of subQueries) {
+        toolCalls.push({
+          toolName: 'search_knowledge_base',
+          args: { query: sq },
+          rationale: `Retrieve context for sub-query: ${sq}`,
+        });
+      }
+      return JSON.stringify({
+        strategy: 'multi_step',
+        thought: `Breaking complex request into ${subQueries.length} targeted sub-queries and deterministic tool checks.`,
+        subQueries,
+        toolCalls,
+      });
+    }
+
+    toolCalls.push({
+      toolName: 'search_knowledge_base',
+      args: { query: query || 'overview' },
+      rationale: 'Search knowledge base for grounded evidence',
+    });
+
+    return JSON.stringify({
+      strategy: toolCalls.length > 1 ? 'multi_step' : 'direct',
+      thought: 'Planning knowledge base retrieval and supporting tool execution.',
+      subQueries: [],
+      toolCalls,
+    });
+  }
+
+  private synthesizeGraderJson(userPrompt: string): string {
+    const hasChunks = !userPrompt.includes('No document chunks retrieved.');
+    const hasToolOutputs = !userPrompt.includes('TOOL OBSERVATIONS:\nNone');
+
+    if (hasChunks || hasToolOutputs) {
+      return JSON.stringify({
+        sufficient: true,
+        confidence: hasChunks ? 0.88 : 0.72,
+        reason: 'Retrieved verified document excerpts and tool observations covering the query.',
+      });
+    }
+
+    const query = this.extractUserQuestion(userPrompt);
+    const stripped = query
+      .replace(/^(what|how|why|explain|describe|compare|list|summarize)\s+/i, '')
+      .trim();
+
+    return JSON.stringify({
+      sufficient: false,
+      confidence: 0.2,
+      reason: 'Initial retrieval returned empty results; retrying with focused keywords.',
+      refinedQuery: stripped || query,
+    });
+  }
+
+  private synthesizeRagResponse(userPrompt: string, systemPrompt = ''): string {
+    if (systemPrompt.includes('Autonomous Agent Planner')) {
+      return this.synthesizeAgentPlannerJson(userPrompt);
+    }
+
+    if (systemPrompt.includes('Corrective RAG Evidence Grader')) {
+      return this.synthesizeGraderJson(userPrompt);
+    }
+
     if (userPrompt.includes('No relevant documents were found')) {
       return 'Based on the provided documents, I do not have sufficient information in this knowledge base to answer your question.';
+    }
+
+    const sections: string[] = [];
+
+    if (userPrompt.includes('TOOL OBSERVATIONS:')) {
+      const obsSection = userPrompt
+        .split('TOOL OBSERVATIONS:\n')[1]
+        ?.split('\n\nCONTEXT DOCUMENTS:')[0]
+        ?.trim();
+      if (obsSection && !obsSection.includes('No supplementary tool outputs')) {
+        const toolLines = obsSection
+          .split('\n')
+          .filter((l) => l.includes('[calculate_expression]') || l.includes('[list_knowledge_documents]'));
+        if (toolLines.length > 0) {
+          sections.push(`**Tool Results:**\n${toolLines.join('\n')}`);
+        }
+      }
     }
 
     if (userPrompt.includes('[Source 1')) {
       const sourceMatches = [...userPrompt.matchAll(/\[Source (\d+) \| ([^\]]+)\]:\n([^\n\r]+)/g)];
       if (sourceMatches.length > 0) {
-        const points = sourceMatches.slice(0, 3).map((m) => {
+        const points = sourceMatches.slice(0, 4).map((m) => {
           const num = m[1];
           const excerpt = (m[3] || '').trim().replace(/^#+\s*/, '').slice(0, 140);
           return `• ${excerpt} [${num}]`;
         });
-        return `Based on the knowledge base documents:\n\n${points.join('\n\n')}\n\nAll details above are directly attributed to the indexed source documents.`;
+        sections.push(`**Grounded Findings:**\n${points.join('\n\n')}`);
       }
-      return 'Based on the indexed documents [1], the platform coordinates ingestion and retrieval through BullMQ, ChromaDB, and pgvector with strict source citations.';
+    }
+
+    if (sections.length > 0) {
+      return `${sections.join('\n\n')}\n\nAll facts above are attributed to verified workspace tools and indexed documents.`;
+    }
+
+    if (userPrompt.includes('[No matching document chunks were retrieved')) {
+      return 'Based on the provided documents, I do not have sufficient information in this knowledge base to answer your question.';
     }
 
     return `[Mock AI] Analysis of query: "${userPrompt.slice(0, 80)}"`;
@@ -40,9 +165,10 @@ export class MockAIProvider implements ILLMProvider, IEmbeddingProvider {
     messages: ChatMessage[],
     _options?: ChatCompletionOptions,
   ): Promise<ChatCompletionResult> {
+    const systemPrompt = messages.find((m) => m.role === 'system')?.content ?? '';
     const lastMessage = messages[messages.length - 1];
     const userPrompt = lastMessage?.content ?? '';
-    const content = this.synthesizeRagResponse(userPrompt);
+    const content = this.synthesizeRagResponse(userPrompt, systemPrompt);
 
     return {
       content,
@@ -59,9 +185,10 @@ export class MockAIProvider implements ILLMProvider, IEmbeddingProvider {
     messages: ChatMessage[],
     _options?: ChatCompletionOptions,
   ): AsyncIterable<string> {
+    const systemPrompt = messages.find((m) => m.role === 'system')?.content ?? '';
     const lastMessage = messages[messages.length - 1];
     const userPrompt = lastMessage?.content ?? '';
-    const content = this.synthesizeRagResponse(userPrompt);
+    const content = this.synthesizeRagResponse(userPrompt, systemPrompt);
 
     const words = content.split(' ');
     for (let i = 0; i < words.length; i++) {

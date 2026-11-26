@@ -6,7 +6,9 @@ import {
   RagQueryRequestDTO,
   RagQueryResponseDTO,
   RagCitationDTO,
+  RagExecutionMode,
   RagStreamEvent,
+  AgentStepDTO,
   AuthSessionDTO,
   ConversationDTO,
 } from '@knowly/shared';
@@ -300,12 +302,21 @@ export async function deleteConversation(id: string): Promise<boolean> {
 export async function streamRag(
   req: RagQueryRequestDTO,
   callbacks: {
-    onMeta?: (meta: { conversationId?: string; rewrittenQuery?: string }) => void;
+    onMeta?: (meta: {
+      conversationId?: string;
+      rewrittenQuery?: string;
+      executionMode?: RagExecutionMode;
+    }) => void;
+    onAgentStep?: (step: AgentStepDTO) => void;
     onToken: (token: string) => void;
     onCitations: (citations: RagCitationDTO[]) => void;
     onDone: (
       latencyMs: number,
-      meta?: { conversationId?: string; groundednessScore?: number },
+      meta?: {
+        conversationId?: string;
+        groundednessScore?: number;
+        executionMode?: RagExecutionMode;
+      },
     ) => void;
     onError: (err: string) => void;
   },
@@ -344,7 +355,10 @@ export async function streamRag(
             callbacks.onMeta?.({
               conversationId: event.conversationId,
               rewrittenQuery: event.rewrittenQuery,
+              executionMode: event.executionMode,
             });
+          } else if (event.type === 'agent_step') {
+            callbacks.onAgentStep?.(event.step);
           } else if (event.type === 'token') {
             callbacks.onToken(event.token);
           } else if (event.type === 'citations') {
@@ -353,6 +367,7 @@ export async function streamRag(
             callbacks.onDone(event.latencyMs, {
               conversationId: event.conversationId,
               groundednessScore: event.groundednessScore,
+              executionMode: event.executionMode,
             });
           } else if (event.type === 'error') {
             callbacks.onError(event.message);

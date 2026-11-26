@@ -1,7 +1,9 @@
 import * as React from 'react';
 import {
+  AgentStepDTO,
   ConversationDTO,
   RagCitationDTO,
+  RagExecutionMode,
   RagQueryRequestDTO,
   UserLLMConfigDTO,
 } from '@knowly/shared';
@@ -32,6 +34,7 @@ export function useRagChat(onCitationsReceived?: (citations: RagCitationDTO[]) =
     undefined,
   );
   const [isStreaming, setIsStreaming] = React.useState(false);
+  const [executionMode, setExecutionMode] = React.useState<RagExecutionMode>('standard');
   const [topK, setTopK] = React.useState<number>(5);
   const [enableHybrid, setEnableHybrid] = React.useState<boolean>(true);
   const [llmConfig, setLlmConfig] = React.useState<UserLLMConfigDTO>(DEFAULT_LLM_CONFIG);
@@ -73,8 +76,10 @@ export function useRagChat(onCitationsReceived?: (citations: RagCitationDTO[]) =
         id: m.id,
         role: m.role,
         content: m.content,
+        executionMode: m.executionMode,
         rewrittenQuery: m.rewrittenQuery,
         citations: m.citations,
+        agentSteps: m.agentSteps,
         groundednessScore: m.groundednessScore,
         latencyMs: m.latencyMs,
         isStreaming: false,
@@ -136,8 +141,15 @@ export function useRagChat(onCitationsReceived?: (citations: RagCitationDTO[]) =
 
       setMessages((prev) => [
         ...prev,
-        { id: userMsgId, role: 'user', content: query },
-        { id: botMsgId, role: 'assistant', content: '', isStreaming: true },
+        { id: userMsgId, role: 'user', content: query, executionMode },
+        {
+          id: botMsgId,
+          role: 'assistant',
+          content: '',
+          executionMode,
+          agentSteps: executionMode === 'agent' ? [] : undefined,
+          isStreaming: true,
+        },
       ]);
       setIsStreaming(true);
 
@@ -149,6 +161,8 @@ export function useRagChat(onCitationsReceived?: (citations: RagCitationDTO[]) =
       const req: RagQueryRequestDTO = {
         knowledgeBaseId,
         query,
+        mode: executionMode,
+        maxAgentSteps: 3,
         topK,
         stream: true,
         enableHybrid,
@@ -172,6 +186,20 @@ export function useRagChat(onCitationsReceived?: (citations: RagCitationDTO[]) =
               ),
             );
           }
+        },
+        onAgentStep: (step: AgentStepDTO) => {
+          setMessages((prev) =>
+            prev.map((msg) => {
+              if (msg.id !== botMsgId) return msg;
+              const existing = msg.agentSteps ?? [];
+              const idx = existing.findIndex((s) => s.id === step.id);
+              const nextSteps =
+                idx >= 0
+                  ? existing.map((s, i) => (i === idx ? step : s))
+                  : [...existing, step];
+              return { ...msg, agentSteps: nextSteps };
+            }),
+          );
         },
         onToken: (token: string) => {
           setMessages((prev) =>
@@ -223,6 +251,7 @@ export function useRagChat(onCitationsReceived?: (citations: RagCitationDTO[]) =
     },
     [
       isStreaming,
+      executionMode,
       llmConfig,
       topK,
       enableHybrid,
@@ -237,6 +266,8 @@ export function useRagChat(onCitationsReceived?: (citations: RagCitationDTO[]) =
     conversations,
     activeConversationId,
     isStreaming,
+    executionMode,
+    setExecutionMode,
     topK,
     setTopK,
     enableHybrid,

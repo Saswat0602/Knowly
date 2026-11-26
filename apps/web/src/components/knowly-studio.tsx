@@ -153,9 +153,11 @@ export function KnowlyStudio({ initialKbs }: KnowlyStudioProps) {
           conversations={ragState.conversations}
           activeConversationId={ragState.activeConversationId}
           isStreaming={ragState.isStreaming}
+          executionMode={ragState.executionMode}
           topK={ragState.topK}
           enableHybrid={ragState.enableHybrid}
           activeCitation={activeCitation}
+          onChangeExecutionMode={ragState.setExecutionMode}
           onChangeTopK={ragState.setTopK}
           onToggleHybrid={() => ragState.setEnableHybrid(!ragState.enableHybrid)}
           onClearDocScope={kbState.clearDocScope}

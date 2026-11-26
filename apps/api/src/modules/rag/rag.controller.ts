@@ -15,6 +15,7 @@ import {
 import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth } from '@nestjs/swagger';
 import type { Response } from 'express';
 import { RagService } from './rag.service';
+import { AgentWorkflowService } from './agent-workflow.service';
 import { ConversationService } from './conversation.service';
 import { RagQueryDto } from './rag.dto';
 import { WorkspaceAuthGuard, Workspace, WorkspaceContext } from '../auth/auth.guard';
@@ -28,26 +29,30 @@ export class RagController {
 
   constructor(
     private readonly ragService: RagService,
+    private readonly agentWorkflow: AgentWorkflowService,
     private readonly conversations: ConversationService,
   ) {}
 
   @Post('query')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
-    summary: 'Query Knowledge Base (Multi-turn Hybrid RAG with citations & groundedness)',
+    summary: 'Query Knowledge Base (Standard Multi-turn Hybrid RAG or Autonomous Agent)',
   })
   @ApiResponse({
     status: 200,
-    description: 'Generated answer with strict source citations',
+    description: 'Generated answer with strict source citations and optional agent step trace',
   })
   async query(@Body() dto: RagQueryDto, @Workspace() workspace: WorkspaceContext) {
+    if (dto.mode === 'agent') {
+      return this.agentWorkflow.executeQuery(dto, workspace.organizationId, workspace.userId);
+    }
     return this.ragService.query(dto, workspace.organizationId, workspace.userId);
   }
 
   @Post('query/stream')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
-    summary: 'Stream Knowledge Base Query (Server-Sent Events)',
+    summary: 'Stream Knowledge Base Query (Server-Sent Events for Standard & Agentic RAG)',
   })
   async queryStream(
     @Body() dto: RagQueryDto,
@@ -59,12 +64,13 @@ export class RagController {
     res.setHeader('Connection', 'keep-alive');
     res.setHeader('X-Accel-Buffering', 'no');
 
+    const stream =
+      dto.mode === 'agent'
+        ? this.agentWorkflow.streamQuery(dto, workspace.organizationId, workspace.userId)
+        : this.ragService.streamQuery(dto, workspace.organizationId, workspace.userId);
+
     try {
-      for await (const event of this.ragService.streamQuery(
-        dto,
-        workspace.organizationId,
-        workspace.userId,
-      )) {
+      for await (const event of stream) {
         res.write(`data: ${JSON.stringify(event)}\n\n`);
       }
     } catch (err) {

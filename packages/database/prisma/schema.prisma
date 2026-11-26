@@ -112,8 +112,10 @@ model ChatMessage {
   conversation      Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
   role              String
   content           String       @db.Text
+  executionMode     String?      @default("standard") @map("execution_mode")
   rewrittenQuery    String?      @map("rewritten_query")
   citations         Json?
+  agentSteps        Json?        @map("agent_steps")
   groundednessScore Float?       @map("groundedness_score")
   latencyMs         Int?         @map("latency_ms")
   createdAt         DateTime     @default(now()) @map("created_at")
