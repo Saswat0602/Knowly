@@ -13,12 +13,14 @@ import {
   AgentStepDTO,
   RagQueryResponseDTO,
   RagStreamEvent,
+  TokenUsageDTO,
 } from '@knowly/shared';
 import { PrismaService } from '../prisma/prisma.service';
 import { RagQueryDto } from './rag.dto';
 import { RagService } from './rag.service';
 import { ConversationService } from './conversation.service';
 import { createKnowledgeAgentTools } from './tools/knowledge-tools.factory';
+import { estimateTokenCostUsd } from '../usage/usage.service';
 
 class AsyncEventQueue<T> {
   private readonly items: T[] = [];
@@ -127,6 +129,12 @@ export class AgentWorkflowService {
       const latencyMs = Date.now() - startTime;
       const modelUsed = `${provider.providerName}/${provider.modelName}`;
       const groundednessScore = computeGroundednessScore(completion.content, workflow.citations);
+      const estimatedCostUsd = estimateTokenCostUsd(
+        completion.usage.promptTokens,
+        completion.usage.completionTokens,
+        modelUsed,
+      );
+      const tokensUsed: TokenUsageDTO = { ...completion.usage, estimatedCostUsd };
 
       await this.conversations.appendTurn({
         conversationId,
@@ -138,6 +146,8 @@ export class AgentWorkflowService {
         modelUsed,
         groundednessScore,
         latencyMs,
+        tokensUsed,
+        estimatedCostUsd,
       });
 
       return {
@@ -149,7 +159,8 @@ export class AgentWorkflowService {
         conversationId,
         agentSteps: workflow.steps,
         groundednessScore,
-        tokensUsed: completion.usage,
+        tokensUsed,
+        estimatedCostUsd,
         knowledgeBaseId: dto.knowledgeBaseId,
       };
     } catch (err) {
@@ -244,6 +255,17 @@ export class AgentWorkflowService {
 
     const latencyMs = Date.now() - startTime;
     const groundednessScore = computeGroundednessScore(fullAnswer, workflow.citations);
+    const promptChars = workflow.synthesisMessages.reduce((sum, m) => sum + m.content.length, 0);
+    const promptTokens = Math.max(1, Math.ceil(promptChars / 4));
+    const completionTokens = Math.max(1, Math.ceil(fullAnswer.length / 4));
+    const totalTokens = promptTokens + completionTokens;
+    const estimatedCostUsd = estimateTokenCostUsd(promptTokens, completionTokens, modelUsed);
+    const tokensUsed: TokenUsageDTO = {
+      promptTokens,
+      completionTokens,
+      totalTokens,
+      estimatedCostUsd,
+    };
 
     await this.conversations.appendTurn({
       conversationId,
@@ -255,6 +277,8 @@ export class AgentWorkflowService {
       modelUsed,
       groundednessScore,
       latencyMs,
+      tokensUsed,
+      estimatedCostUsd,
     });
 
     yield {
@@ -264,6 +288,8 @@ export class AgentWorkflowService {
       groundednessScore,
       executionMode: 'agent',
       modelUsed,
+      tokensUsed,
+      estimatedCostUsd,
     };
   }
 }

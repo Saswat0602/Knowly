@@ -8,6 +8,8 @@ import {
   DEFAULT_WORKSPACE_ORG_ID,
   RagCitationDTO,
   RagExecutionMode,
+  StageLatenciesDTO,
+  TokenUsageDTO,
 } from '@knowly/shared';
 
 /**
@@ -65,6 +67,24 @@ export class ConversationService {
       agentSteps: (m.agentSteps as unknown as AgentStepDTO[]) ?? undefined,
       groundednessScore: m.groundednessScore ?? undefined,
       latencyMs: m.latencyMs ?? undefined,
+      tokensUsed:
+        m.totalTokens !== null && m.totalTokens !== undefined
+          ? {
+              promptTokens: m.promptTokens ?? 0,
+              completionTokens: m.completionTokens ?? 0,
+              totalTokens: m.totalTokens,
+              estimatedCostUsd: m.estimatedCostUsd ?? undefined,
+            }
+          : undefined,
+      estimatedCostUsd: m.estimatedCostUsd ?? undefined,
+      stageLatencies:
+        m.queryRewriteMs !== null || m.retrievalMs !== null || m.rerankMs !== null
+          ? {
+              queryRewriteMs: m.queryRewriteMs ?? undefined,
+              retrievalMs: m.retrievalMs ?? undefined,
+              rerankMs: m.rerankMs ?? undefined,
+            }
+          : undefined,
       createdAt: m.createdAt.toISOString(),
     }));
 
@@ -166,6 +186,9 @@ export class ConversationService {
     modelUsed?: string;
     groundednessScore: number;
     latencyMs: number;
+    tokensUsed?: TokenUsageDTO;
+    estimatedCostUsd?: number;
+    stageLatencies?: StageLatenciesDTO;
   }): Promise<void> {
     if (!params.conversationId) return;
 
@@ -190,6 +213,13 @@ export class ConversationService {
           agentSteps: params.agentSteps ? (params.agentSteps as unknown as object) : undefined,
           groundednessScore: params.groundednessScore,
           latencyMs: params.latencyMs,
+          promptTokens: params.tokensUsed?.promptTokens ?? null,
+          completionTokens: params.tokensUsed?.completionTokens ?? null,
+          totalTokens: params.tokensUsed?.totalTokens ?? null,
+          estimatedCostUsd: params.estimatedCostUsd ?? params.tokensUsed?.estimatedCostUsd ?? null,
+          queryRewriteMs: params.stageLatencies?.queryRewriteMs ?? null,
+          retrievalMs: params.stageLatencies?.retrievalMs ?? null,
+          rerankMs: params.stageLatencies?.rerankMs ?? null,
         },
       }),
       this.prisma.conversation.update({

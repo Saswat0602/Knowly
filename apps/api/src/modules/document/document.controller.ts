@@ -21,15 +21,17 @@ import {
 import { DocumentService } from './document.service';
 import { UploadDocumentDto } from './document.dto';
 import { WorkspaceAuthGuard, Workspace, WorkspaceContext } from '../auth/auth.guard';
+import { Throttle, ThrottlerGuard } from '@nestjs/throttler';
 
 @ApiTags('Documents')
 @ApiBearerAuth()
-@UseGuards(WorkspaceAuthGuard)
+@UseGuards(WorkspaceAuthGuard, ThrottlerGuard)
 @Controller('documents')
 export class DocumentController {
   constructor(private readonly documentService: DocumentService) {}
 
   @Post('upload')
+  @Throttle({ default: { limit: 20, ttl: 60000 } })
   @ApiOperation({ summary: 'Upload a document (PDF, DOCX, TXT) and store on disk/storage' })
   @ApiConsumes('multipart/form-data')
   @ApiBody({

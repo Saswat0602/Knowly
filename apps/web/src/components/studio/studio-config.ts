@@ -3,6 +3,8 @@ import {
   LLMProviderType,
   RagCitationDTO,
   RagExecutionMode,
+  StageLatenciesDTO,
+  TokenUsageDTO,
   UserLLMConfigDTO,
 } from '@knowly/shared';
 
@@ -17,6 +19,9 @@ export interface StudioChatMessage {
   agentSteps?: AgentStepDTO[];
   groundednessScore?: number;
   latencyMs?: number;
+  tokensUsed?: TokenUsageDTO;
+  estimatedCostUsd?: number;
+  stageLatencies?: StageLatenciesDTO;
   isStreaming?: boolean;
 }
 

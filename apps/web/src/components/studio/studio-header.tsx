@@ -1,9 +1,9 @@
 'use client';
 
 import * as React from 'react';
-import { KnowledgeBaseDTO, RagCitationDTO, UserLLMConfigDTO } from '@knowly/shared';
+import { KnowledgeBaseDTO, RagCitationDTO, UsageSummaryDTO, UserLLMConfigDTO } from '@knowly/shared';
 import { Badge, Button } from '@knowly/ui';
-import { BookOpen, Building2, LogIn, Sliders, Sparkles } from 'lucide-react';
+import { BookOpen, Building2, Coins, LogIn, Sliders, Sparkles } from 'lucide-react';
 import { formatActiveModelDisplay } from './studio-config';
 import { WorkspaceProfile } from '@/hooks/use-workspace-auth';
 
@@ -13,6 +13,7 @@ interface StudioHeaderProps {
   totalChunks: number;
   authProfile: WorkspaceProfile | null;
   llmConfig: UserLLMConfigDTO;
+  usageSummary?: UsageSummaryDTO | null;
   showInspector: boolean;
   activeCitation: RagCitationDTO | null;
   onOpenAuth: () => void;
@@ -30,6 +31,7 @@ export function StudioHeader({
   totalChunks,
   authProfile,
   llmConfig,
+  usageSummary,
   showInspector,
   activeCitation,
   onOpenAuth,
@@ -60,6 +62,19 @@ export function StudioHeader({
         <span>ChromaDB</span>
         <span className="text-zinc-700">·</span>
         <span>RAG:8001</span>
+        {usageSummary && usageSummary.totalTokens > 0 && (
+          <>
+            <span className="text-zinc-700">·</span>
+            <span
+              className="flex items-center gap-1 text-zinc-300"
+              title={`30d usage: ${usageSummary.promptTokens.toLocaleString()} prompt + ${usageSummary.completionTokens.toLocaleString()} completion tokens across ${usageSummary.totalMessages} turns`}
+            >
+              <Coins className="h-3 w-3 text-amber-400/80" />
+              {usageSummary.totalTokens.toLocaleString()} tok · $
+              {usageSummary.estimatedCostUsd.toFixed(4)}
+            </span>
+          </>
+        )}
         <span className="text-zinc-700">·</span>
         <span className="text-emerald-400 font-sans font-medium">Ready</span>
       </div>

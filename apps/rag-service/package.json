@@ -1,0 +1,10 @@
+{
+  "name": "rag-service",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": ".venv/bin/uvicorn app.main:app --port 8001 --reload",
+    "test": ".venv/bin/pytest -v"
+  }
+}
+

@@ -19,10 +19,11 @@ import { AgentWorkflowService } from './agent-workflow.service';
 import { ConversationService } from './conversation.service';
 import { RagQueryDto } from './rag.dto';
 import { WorkspaceAuthGuard, Workspace, WorkspaceContext } from '../auth/auth.guard';
+import { Throttle, ThrottlerGuard } from '@nestjs/throttler';
 
 @ApiTags('RAG')
 @ApiBearerAuth()
-@UseGuards(WorkspaceAuthGuard)
+@UseGuards(WorkspaceAuthGuard, ThrottlerGuard)
 @Controller('rag')
 export class RagController {
   private readonly logger = new Logger(RagController.name);
@@ -34,6 +35,7 @@ export class RagController {
   ) {}
 
   @Post('query')
+  @Throttle({ default: { limit: 20, ttl: 60000 } })
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary: 'Query Knowledge Base (Standard Multi-turn Hybrid RAG or Autonomous Agent)',
@@ -50,6 +52,7 @@ export class RagController {
   }
 
   @Post('query/stream')
+  @Throttle({ default: { limit: 20, ttl: 60000 } })
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary: 'Stream Knowledge Base Query (Server-Sent Events for Standard & Agentic RAG)',

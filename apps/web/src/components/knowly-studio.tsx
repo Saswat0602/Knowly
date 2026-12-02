@@ -1,8 +1,9 @@
 'use client';
 
 import * as React from 'react';
-import { KnowledgeBaseDTO, RagCitationDTO, UserLLMConfigDTO } from '@knowly/shared';
+import { KnowledgeBaseDTO, RagCitationDTO, UsageSummaryDTO, UserLLMConfigDTO } from '@knowly/shared';
 import { CheckCircle2 } from 'lucide-react';
+import { fetchUsageSummary } from '@/lib/api-client';
 import { useKnowledgeBases } from '@/hooks/use-knowledge-bases';
 import { useWorkspaceAuth } from '@/hooks/use-workspace-auth';
 import { useRagChat } from '@/hooks/use-rag-chat';
@@ -28,6 +29,7 @@ export function KnowlyStudio({ initialKbs }: KnowlyStudioProps) {
   const [showSettingsModal, setShowSettingsModal] = React.useState(false);
   const [showAuthModal, setShowAuthModal] = React.useState(false);
   const [toastMessage, setToastMessage] = React.useState<string | null>(null);
+  const [usageSummary, setUsageSummary] = React.useState<UsageSummaryDTO | null>(null);
 
   const showToast = React.useCallback((message: string) => {
     setToastMessage(message);
@@ -52,8 +54,15 @@ export function KnowlyStudio({ initialKbs }: KnowlyStudioProps) {
     setActiveCitation(null);
     if (kbState.selectedKbId) {
       void ragState.loadConversations(kbState.selectedKbId);
+      void fetchUsageSummary(kbState.selectedKbId).then(setUsageSummary);
     }
   }, [kbState.selectedKbId, ragState.loadConversations, ragState.startNewChat]);
+
+  React.useEffect(() => {
+    if (!ragState.isStreaming && kbState.selectedKbId && ragState.messages.length > 0) {
+      void fetchUsageSummary(kbState.selectedKbId).then(setUsageSummary);
+    }
+  }, [ragState.isStreaming, kbState.selectedKbId, ragState.messages.length]);
 
   const handleSessionChange = React.useCallback(async () => {
     await kbState.reloadKnowledgeBases();
@@ -111,6 +120,7 @@ export function KnowlyStudio({ initialKbs }: KnowlyStudioProps) {
         totalChunks={totalChunks}
         authProfile={authState.authProfile}
         llmConfig={ragState.llmConfig}
+        usageSummary={usageSummary}
         showInspector={showInspector}
         activeCitation={activeCitation}
         onOpenAuth={() => {

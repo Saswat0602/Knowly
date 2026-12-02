@@ -1,21 +1,45 @@
 import { Injectable } from '@nestjs/common';
+import { Prisma } from '@knowly/database';
+import type { UsageSummaryDTO } from '@knowly/shared';
 import { PrismaService } from '../prisma/prisma.service';
 
-export interface UsageSummaryDTO {
-  organizationId: string;
-  knowledgeBaseId?: string;
-  windowDays: number;
-  totalMessages: number;
-  promptTokens: number;
-  completionTokens: number;
-  totalTokens: number;
-  estimatedCostUsd: number;
-  avgLatencyMs: number;
-  avgGroundednessScore: number;
-}
+/**
+ * Estimates USD cost for a request from prompt and completion token counts.
+ * Uses conservative blended pricing per 1M tokens when provider-specific pricing is not matched.
+ */
+export function estimateTokenCostUsd(
+  promptTokens: number,
+  completionTokens: number,
+  modelUsed?: string,
+): number {
+  if (modelUsed?.includes('mock')) {
+    return 0;
+  }
 
-/** Token cost per 1 M tokens — conservative estimates for display purposes */
-const COST_PER_MILLION_TOKENS = 0.5; // \$0.50 / 1M tokens (blended average)
+  let inputPerMillion = 0.25;
+  let outputPerMillion = 1.0;
+
+  const lower = (modelUsed ?? '').toLowerCase();
+  if (lower.includes('claude-3-5-sonnet') || lower.includes('claude-3-7-sonnet') || lower.includes('claude-sonnet-4')) {
+    inputPerMillion = 3.0;
+    outputPerMillion = 15.0;
+  } else if (lower.includes('gpt-4o-mini') || lower.includes('haiku') || lower.includes('flash')) {
+    inputPerMillion = 0.15;
+    outputPerMillion = 0.6;
+  } else if (lower.includes('gpt-4o')) {
+    inputPerMillion = 2.5;
+    outputPerMillion = 10.0;
+  } else if (lower.includes('llama-3.3-70b')) {
+    inputPerMillion = 0.59;
+    outputPerMillion = 0.79;
+  }
+
+  const cost =
+    (Math.max(0, promptTokens) / 1_000_000) * inputPerMillion +
+    (Math.max(0, completionTokens) / 1_000_000) * outputPerMillion;
+
+  return Number(cost.toFixed(6));
+}
 
 @Injectable()
 export class UsageService {
@@ -27,8 +51,10 @@ export class UsageService {
     knowledgeBaseId?: string,
   ): Promise<UsageSummaryDTO> {
     const since = new Date(Date.now() - windowDays * 24 * 60 * 60 * 1000);
+    const kbFilter = knowledgeBaseId
+      ? Prisma.sql`AND c.knowledge_base_id = ${knowledgeBaseId}`
+      : Prisma.empty;
 
-    // Aggregate across all conversations in the org, optionally filtered by KB
     const rows = await this.prisma.$queryRaw<
       Array<{
         total_messages: bigint;
@@ -41,17 +67,17 @@ export class UsageService {
       }>
     >`
       SELECT
-        COUNT(m.id)                          AS total_messages,
-        COALESCE(SUM(m.prompt_tokens), 0)    AS prompt_tokens,
-        COALESCE(SUM(m.completion_tokens), 0) AS completion_tokens,
-        COALESCE(SUM(m.total_tokens), 0)     AS total_tokens,
+        COUNT(m.id)                            AS total_messages,
+        COALESCE(SUM(m.prompt_tokens), 0)      AS prompt_tokens,
+        COALESCE(SUM(m.completion_tokens), 0)  AS completion_tokens,
+        COALESCE(SUM(m.total_tokens), 0)       AS total_tokens,
         COALESCE(SUM(m.estimated_cost_usd), 0) AS estimated_cost,
-        AVG(m.latency_ms)                    AS avg_latency_ms,
-        AVG(m.groundedness_score)            AS avg_groundedness
+        AVG(m.latency_ms)                      AS avg_latency_ms,
+        AVG(m.groundedness_score)              AS avg_groundedness
       FROM chat_messages m
       INNER JOIN conversations c ON c.id = m.conversation_id
       WHERE c.organization_id = ${organizationId}
-        ${knowledgeBaseId ? this.prisma.$raw`AND c.knowledge_base_id = ${knowledgeBaseId}` : this.prisma.$raw``}
+        ${kbFilter}
         AND m.created_at >= ${since}
         AND m.role = 'assistant'
     `;
@@ -60,11 +86,7 @@ export class UsageService {
     const promptTokens = Number(row?.prompt_tokens ?? 0);
     const completionTokens = Number(row?.completion_tokens ?? 0);
     const totalTokens = Number(row?.total_tokens ?? 0);
-
-    // Recompute cost from totals if individual rows lacked it (backwards compat)
-    const computedCost =
-      Number(row?.estimated_cost ?? 0) ||
-      (totalTokens / 1_000_000) * COST_PER_MILLION_TOKENS;
+    const storedCost = Number(row?.estimated_cost ?? 0);
 
     return {
       organizationId,
@@ -74,10 +96,9 @@ export class UsageService {
       promptTokens,
       completionTokens,
       totalTokens,
-      estimatedCostUsd: parseFloat(computedCost.toFixed(6)),
-      avgLatencyMs: parseFloat((Number(row?.avg_latency_ms ?? 0) || 0).toFixed(0)),
-      avgGroundednessScore: parseFloat((Number(row?.avg_groundedness ?? 0) || 0).toFixed(3)),
+      estimatedCostUsd: Number(storedCost.toFixed(6)),
+      avgLatencyMs: Math.round(Number(row?.avg_latency_ms ?? 0) || 0),
+      avgGroundednessScore: Number((Number(row?.avg_groundedness ?? 0) || 0).toFixed(3)),
     };
   }
 }
-

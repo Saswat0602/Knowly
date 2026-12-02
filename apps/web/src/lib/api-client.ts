@@ -11,6 +11,9 @@ import {
   AgentStepDTO,
   AuthSessionDTO,
   ConversationDTO,
+  StageLatenciesDTO,
+  TokenUsageDTO,
+  UsageSummaryDTO,
 } from '@knowly/shared';
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000/api/v1';
@@ -299,6 +302,24 @@ export async function deleteConversation(id: string): Promise<boolean> {
   }
 }
 
+export async function fetchUsageSummary(
+  knowledgeBaseId?: string,
+): Promise<UsageSummaryDTO | null> {
+  try {
+    const qs = knowledgeBaseId
+      ? `?knowledgeBaseId=${encodeURIComponent(knowledgeBaseId)}`
+      : '';
+    const res = await fetch(`${API_BASE_URL}/usage/summary${qs}`, {
+      cache: 'no-store',
+      headers: { ...getAuthHeaders() },
+    });
+    if (!res.ok) return null;
+    return (await res.json()) as UsageSummaryDTO;
+  } catch {
+    return null;
+  }
+}
+
 export async function streamRag(
   req: RagQueryRequestDTO,
   callbacks: {
@@ -318,6 +339,9 @@ export async function streamRag(
         groundednessScore?: number;
         executionMode?: RagExecutionMode;
         modelUsed?: string;
+        tokensUsed?: TokenUsageDTO;
+        estimatedCostUsd?: number;
+        stageLatencies?: StageLatenciesDTO;
       },
     ) => void;
     onError: (err: string) => void;
@@ -372,6 +396,9 @@ export async function streamRag(
               groundednessScore: event.groundednessScore,
               executionMode: event.executionMode,
               modelUsed: event.modelUsed,
+              tokensUsed: event.tokensUsed,
+              estimatedCostUsd: event.estimatedCostUsd,
+              stageLatencies: event.stageLatencies,
             });
           } else if (event.type === 'error') {
             callbacks.onError(event.message);

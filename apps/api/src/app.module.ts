@@ -1,5 +1,6 @@
-import { Module } from '@nestjs/common';
+import { MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
+import { ThrottlerModule } from '@nestjs/throttler';
 import { PrismaModule } from './modules/prisma/prisma.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { StorageModule } from './modules/storage/storage.module';
@@ -8,12 +9,28 @@ import { HealthModule } from './modules/health/health.module';
 import { KnowledgeBaseModule } from './modules/knowledge-base/knowledge-base.module';
 import { QueueModule } from './modules/queue/queue.module';
 import { RagModule } from './modules/rag/rag.module';
+import { UsageModule } from './modules/usage/usage.module';
+import { EvaluationModule } from './modules/evaluation/evaluation.module';
+import { RequestIdMiddleware } from './common/middleware/request-id.middleware';
+import { RedisThrottlerStorage } from './common/throttler/redis-throttler.storage';
 
 @Module({
   imports: [
     ConfigModule.forRoot({
       isGlobal: true,
       envFilePath: ['.env', '../../.env'],
+    }),
+    ThrottlerModule.forRootAsync({
+      useFactory: () => ({
+        throttlers: [
+          {
+            name: 'default',
+            ttl: 60000,
+            limit: 60,
+          },
+        ],
+        storage: new RedisThrottlerStorage(),
+      }),
     }),
     PrismaModule,
     AuthModule,
@@ -23,7 +40,12 @@ import { RagModule } from './modules/rag/rag.module';
     KnowledgeBaseModule,
     DocumentModule,
     RagModule,
+    UsageModule,
+    EvaluationModule,
   ],
 })
-export class AppModule {}
-
+export class AppModule implements NestModule {
+  configure(consumer: MiddlewareConsumer): void {
+    consumer.apply(RequestIdMiddleware).forRoutes('*');
+  }
+}

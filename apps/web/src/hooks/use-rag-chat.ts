@@ -83,6 +83,9 @@ export function useRagChat(onCitationsReceived?: (citations: RagCitationDTO[]) =
         agentSteps: m.agentSteps,
         groundednessScore: m.groundednessScore,
         latencyMs: m.latencyMs,
+        tokensUsed: m.tokensUsed,
+        estimatedCostUsd: m.estimatedCostUsd,
+        stageLatencies: m.stageLatencies,
         isStreaming: false,
       })),
     );
@@ -233,6 +236,9 @@ export function useRagChat(onCitationsReceived?: (citations: RagCitationDTO[]) =
                     latencyMs,
                     groundednessScore: meta?.groundednessScore,
                     modelUsed: meta?.modelUsed ?? msg.modelUsed,
+                    tokensUsed: meta?.tokensUsed,
+                    estimatedCostUsd: meta?.estimatedCostUsd,
+                    stageLatencies: meta?.stageLatencies,
                     isStreaming: false,
                   }
                 : msg,

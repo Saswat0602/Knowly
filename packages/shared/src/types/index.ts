@@ -183,6 +183,33 @@ export interface AgentStepDTO {
   timestamp: string;
 }
 
+export interface StageLatenciesDTO {
+  queryRewriteMs?: number;
+  retrievalMs?: number;
+  rerankMs?: number;
+  llmMs?: number;
+}
+
+export interface TokenUsageDTO {
+  promptTokens: number;
+  completionTokens: number;
+  totalTokens: number;
+  estimatedCostUsd?: number;
+}
+
+export interface UsageSummaryDTO {
+  organizationId: string;
+  knowledgeBaseId?: string;
+  windowDays: number;
+  totalMessages: number;
+  promptTokens: number;
+  completionTokens: number;
+  totalTokens: number;
+  estimatedCostUsd: number;
+  avgLatencyMs: number;
+  avgGroundednessScore: number;
+}
+
 export interface ConversationMessageDTO {
   id: string;
   conversationId: string;
@@ -195,6 +222,9 @@ export interface ConversationMessageDTO {
   agentSteps?: AgentStepDTO[];
   groundednessScore?: number;
   latencyMs?: number;
+  tokensUsed?: TokenUsageDTO;
+  estimatedCostUsd?: number;
+  stageLatencies?: StageLatenciesDTO;
   createdAt: string;
 }
 
@@ -237,11 +267,9 @@ export interface RagQueryResponseDTO {
   rewrittenQuery?: string;
   agentSteps?: AgentStepDTO[];
   groundednessScore?: number;
-  tokensUsed?: {
-    promptTokens: number;
-    completionTokens: number;
-    totalTokens: number;
-  };
+  tokensUsed?: TokenUsageDTO;
+  estimatedCostUsd?: number;
+  stageLatencies?: StageLatenciesDTO;
   knowledgeBaseId: string;
 }
 
@@ -263,6 +291,9 @@ export type RagStreamEvent =
       groundednessScore?: number;
       executionMode?: RagExecutionMode;
       modelUsed?: string;
+      tokensUsed?: TokenUsageDTO;
+      estimatedCostUsd?: number;
+      stageLatencies?: StageLatenciesDTO;
     }
   | { type: 'error'; message: string };
 

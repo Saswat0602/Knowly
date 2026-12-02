@@ -375,6 +375,47 @@ export function RagChatPanel({
                                 </>
                               )}
                               <span>Synthesized in {msg.latencyMs}ms</span>
+                              {msg.stageLatencies && (
+                                <span
+                                  className="text-zinc-500/90"
+                                  title="Stage latency breakdown"
+                                >
+                                  ({[
+                                    msg.stageLatencies.queryRewriteMs !== undefined
+                                      ? `rw ${msg.stageLatencies.queryRewriteMs}ms`
+                                      : null,
+                                    msg.stageLatencies.retrievalMs !== undefined
+                                      ? `ret ${msg.stageLatencies.retrievalMs}ms`
+                                      : null,
+                                    msg.stageLatencies.rerankMs !== undefined
+                                      ? `rr ${msg.stageLatencies.rerankMs}ms`
+                                      : null,
+                                    msg.stageLatencies.llmMs !== undefined
+                                      ? `llm ${msg.stageLatencies.llmMs}ms`
+                                      : null,
+                                  ]
+                                    .filter(Boolean)
+                                    .join(' · ')})
+                                </span>
+                              )}
+                              {msg.tokensUsed && msg.tokensUsed.totalTokens > 0 && (
+                                <>
+                                  <span>·</span>
+                                  <span
+                                    className="text-zinc-400"
+                                    title={`${msg.tokensUsed.promptTokens} prompt + ${msg.tokensUsed.completionTokens} completion`}
+                                  >
+                                    {msg.tokensUsed.totalTokens.toLocaleString()} tok
+                                    {(msg.estimatedCostUsd ?? msg.tokensUsed.estimatedCostUsd ?? 0) > 0
+                                      ? ` ($${(
+                                          msg.estimatedCostUsd ??
+                                          msg.tokensUsed.estimatedCostUsd ??
+                                          0
+                                        ).toFixed(4)})`
+                                      : ''}
+                                  </span>
+                                </>
+                              )}
                               <span>·</span>
                               <span
                                 className={

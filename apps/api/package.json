@@ -7,6 +7,7 @@
     "dev": "nest start --watch",
     "start": "nest start",
     "start:prod": "node dist/main",
+    "test": "node --import tsx --test src/**/*.spec.ts",
     "typecheck": "tsc --noEmit",
     "clean": "rimraf dist"
   },

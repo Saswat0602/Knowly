@@ -30,18 +30,22 @@ import {
   RagQueryResponseDTO,
   RagCitationDTO,
   RagStreamEvent,
+  StageLatenciesDTO,
+  TokenUsageDTO,
   UserLLMConfigDTO,
   ConversationHistoryTurn,
 } from '@knowly/shared';
 import { RagQueryDto } from './rag.dto';
 import { VectorStoreService, VectorSearchResult } from './vector-store.service';
 import { ConversationService } from './conversation.service';
+import { estimateTokenCostUsd } from '../usage/usage.service';
 
 export interface RetrieveOptions {
   enableHybrid?: boolean;
   enableReranking?: boolean;
   documentIds?: string[];
   organizationId?: string;
+  timings?: { retrievalMs?: number; rerankMs?: number };
 }
 
 interface RawPgChunkRow {
@@ -345,6 +349,7 @@ export class RagService {
     const enableReranking = options?.enableReranking !== false;
     const documentIds = options?.documentIds;
 
+    const retrievalStart = Date.now();
     // 1. Run semantic vector search (ChromaDB) and keyword FTS in parallel
     const [chromaResults, keywordRaw] = await Promise.all([
       this.vectorStore.search(knowledgeBaseId, query, candidateK, documentIds),
@@ -395,7 +400,12 @@ export class RagService {
         ? fuseHybridResults(semanticChunks, keywordChunks)
         : semanticChunks;
 
+    if (options?.timings) {
+      options.timings.retrievalMs = Date.now() - retrievalStart;
+    }
+
     // 5. Cross-encoder neural reranking (FlashRank) + lexical precision boost
+    const rerankStart = Date.now();
     if (enableReranking && combined.length > 0) {
       const neuralRanked = await this.vectorStore.rerank(
         query,
@@ -413,6 +423,9 @@ export class RagService {
         });
       }
       combined = await this.reranker.rerank(query, combined);
+    }
+    if (options?.timings) {
+      options.timings.rerankMs = Date.now() - rerankStart;
     }
 
     return combined.filter((c) => c.score >= minScore).slice(0, topK);
@@ -466,6 +479,7 @@ export class RagService {
     rewrittenQuery?: string;
     citations: RagCitationDTO[];
     messages: ChatMessage[];
+    stageLatencies: StageLatenciesDTO;
   }> {
     const provider = this.resolveLLMProvider(dto.llmConfig);
 
@@ -479,13 +493,16 @@ export class RagService {
       inlineHistory: dto.history,
     });
 
+    const rewriteStart = Date.now();
     const { searchQuery, rewrittenQuery } = await this.resolveSearchQuery(
       dto.query,
       history,
       provider,
       dto.enableQueryRewrite,
     );
+    const queryRewriteMs = Date.now() - rewriteStart;
 
+    const timings: { retrievalMs?: number; rerankMs?: number } = {};
     const chunks = await this.retrieveChunks(
       dto.knowledgeBaseId,
       searchQuery,
@@ -496,6 +513,7 @@ export class RagService {
         enableReranking: dto.enableReranking,
         documentIds: dto.documentIds,
         organizationId,
+        timings,
       },
     );
 
@@ -512,6 +530,28 @@ export class RagService {
       rewrittenQuery,
       citations: citations as RagCitationDTO[],
       messages,
+      stageLatencies: {
+        queryRewriteMs,
+        retrievalMs: timings.retrievalMs ?? 0,
+        rerankMs: timings.rerankMs ?? 0,
+      },
+    };
+  }
+
+  private estimateStreamingUsage(
+    messages: ChatMessage[],
+    completionText: string,
+    modelUsed: string,
+  ): TokenUsageDTO {
+    const promptChars = messages.reduce((sum, m) => sum + m.content.length, 0);
+    const promptTokens = Math.max(1, Math.ceil(promptChars / 4));
+    const completionTokens = Math.max(1, Math.ceil(completionText.length / 4));
+    const totalTokens = promptTokens + completionTokens;
+    return {
+      promptTokens,
+      completionTokens,
+      totalTokens,
+      estimatedCostUsd: estimateTokenCostUsd(promptTokens, completionTokens, modelUsed),
     };
   }
 
@@ -524,18 +564,27 @@ export class RagService {
     userId?: string,
   ): Promise<RagQueryResponseDTO> {
     const startTime = Date.now();
-    const { provider, conversationId, rewrittenQuery, citations, messages } =
+    const { provider, conversationId, rewrittenQuery, citations, messages, stageLatencies } =
       await this.prepareRagTurn(dto, organizationId, userId);
 
     try {
+      const llmStart = Date.now();
       const completion = await provider.chatCompletion(messages, {
         temperature: 0.2,
         maxTokens: 1000,
       });
+      const llmMs = Date.now() - llmStart;
 
       const latencyMs = Date.now() - startTime;
       const modelUsed = `${provider.providerName}/${provider.modelName}`;
       const groundednessScore = computeGroundednessScore(completion.content, citations);
+      const estimatedCostUsd = estimateTokenCostUsd(
+        completion.usage.promptTokens,
+        completion.usage.completionTokens,
+        modelUsed,
+      );
+      const tokensUsed: TokenUsageDTO = { ...completion.usage, estimatedCostUsd };
+      const fullLatencies: StageLatenciesDTO = { ...stageLatencies, llmMs };
 
       await this.conversations.appendTurn({
         conversationId,
@@ -546,6 +595,9 @@ export class RagService {
         modelUsed,
         groundednessScore,
         latencyMs,
+        tokensUsed,
+        estimatedCostUsd,
+        stageLatencies: fullLatencies,
       });
 
       return {
@@ -557,7 +609,9 @@ export class RagService {
         conversationId,
         rewrittenQuery,
         groundednessScore,
-        tokensUsed: completion.usage,
+        tokensUsed,
+        estimatedCostUsd,
+        stageLatencies: fullLatencies,
         knowledgeBaseId: dto.knowledgeBaseId,
       };
     } catch (llmErr) {
@@ -588,13 +642,15 @@ export class RagService {
       return;
     }
 
-    const { provider, conversationId, rewrittenQuery, citations, messages } = prepared;
+    const { provider, conversationId, rewrittenQuery, citations, messages, stageLatencies } =
+      prepared;
     const modelUsed = `${provider.providerName}/${provider.modelName}`;
 
     yield { type: 'meta', conversationId, rewrittenQuery, executionMode: 'standard', modelUsed };
     yield { type: 'citations', citations };
 
     let fullAnswer = '';
+    const llmStart = Date.now();
     try {
       for await (const token of provider.streamChatCompletion(messages, {
         temperature: 0.2,
@@ -609,9 +665,12 @@ export class RagService {
       yield { type: 'error', message };
       return;
     }
+    const llmMs = Date.now() - llmStart;
 
     const latencyMs = Date.now() - startTime;
     const groundednessScore = computeGroundednessScore(fullAnswer, citations);
+    const tokensUsed = this.estimateStreamingUsage(messages, fullAnswer, modelUsed);
+    const fullLatencies: StageLatenciesDTO = { ...stageLatencies, llmMs };
 
     await this.conversations.appendTurn({
       conversationId,
@@ -622,6 +681,9 @@ export class RagService {
       modelUsed,
       groundednessScore,
       latencyMs,
+      tokensUsed,
+      estimatedCostUsd: tokensUsed.estimatedCostUsd,
+      stageLatencies: fullLatencies,
     });
 
     yield {
@@ -631,6 +693,9 @@ export class RagService {
       groundednessScore,
       executionMode: 'standard',
       modelUsed,
+      tokensUsed,
+      estimatedCostUsd: tokensUsed.estimatedCostUsd,
+      stageLatencies: fullLatencies,
     };
   }
 }
