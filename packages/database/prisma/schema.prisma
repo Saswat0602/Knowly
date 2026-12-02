@@ -119,9 +119,16 @@ model ChatMessage {
   agentSteps        Json?        @map("agent_steps")
   groundednessScore Float?       @map("groundedness_score")
   latencyMs         Int?         @map("latency_ms")
+  promptTokens      Int?         @map("prompt_tokens")
+  completionTokens  Int?         @map("completion_tokens")
+  totalTokens       Int?         @map("total_tokens")
+  estimatedCostUsd  Float?       @map("estimated_cost_usd")
+  queryRewriteMs    Int?         @map("query_rewrite_ms")
+  retrievalMs       Int?         @map("retrieval_ms")
+  rerankMs          Int?         @map("rerank_ms")
   createdAt         DateTime     @default(now()) @map("created_at")
 
   @@index([conversationId])
   @@map("chat_messages")
-}
+} 
 
