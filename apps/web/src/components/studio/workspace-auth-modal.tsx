@@ -1,7 +1,9 @@
 'use client';
 
 import * as React from 'react';
-import { Button, Input, Modal } from '@knowly/ui';
+import { Button, Input } from '@knowly/ui';
+import { Modal } from 'oryn-ui/modal';
+import { Alert, AlertDescription } from 'oryn-ui/alert';
 import { Building2, LogOut } from 'lucide-react';
 import { WorkspaceProfile } from '@/hooks/use-workspace-auth';
 
@@ -57,12 +59,15 @@ export function WorkspaceAuthModal({
       isOpen={isOpen}
       onClose={onClose}
       title={authProfile ? 'Active Workspace' : 'Workspace Sign In'}
-      subtitle="Multi-tenant isolated knowledge bases & documents"
-      icon={<Building2 className="h-4 w-4" />}
-      maxWidthClassName="max-w-md"
+      size="md"
+      backgroundColor="#12151E"
+      borderColor="#27272A"
+      textColor="#F4F4F5"
+      overlayBlur
+      className="rounded-2xl"
     >
       {authProfile ? (
-        <div className="p-5 space-y-4">
+        <div className="space-y-4">
           <div className="p-3.5 rounded-lg bg-zinc-900/70 border border-zinc-800 space-y-2 text-xs">
             <div className="flex items-center justify-between">
               <span className="text-zinc-400">User</span>
@@ -98,7 +103,7 @@ export function WorkspaceAuthModal({
           </div>
         </div>
       ) : (
-        <form onSubmit={handleSubmit} className="p-5 space-y-3.5">
+        <form onSubmit={handleSubmit} className="space-y-3.5">
           <div className="grid grid-cols-2 gap-2 p-1 rounded-lg bg-zinc-900 border border-zinc-800">
             <button
               type="button"
@@ -129,9 +134,9 @@ export function WorkspaceAuthModal({
           </div>
 
           {authError && (
-            <div className="p-2.5 rounded-lg bg-rose-500/10 border border-rose-500/30 text-xs text-rose-300">
-              {authError}
-            </div>
+            <Alert variant="destructive" className="bg-rose-500/10 border-rose-500/30 text-rose-300">
+              <AlertDescription className="text-xs">{authError}</AlertDescription>
+            </Alert>
           )}
 
           {mode === 'register' && (

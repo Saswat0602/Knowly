@@ -2,7 +2,15 @@
 
 import * as React from 'react';
 import { UserLLMConfigDTO } from '@knowly/shared';
-import { Button, Input, Modal, Select } from '@knowly/ui';
+import { Button, Input } from '@knowly/ui';
+import { Modal } from 'oryn-ui/modal';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from 'oryn-ui/select';
 import { Check, Cpu, ExternalLink, Eye, EyeOff, Key, ShieldCheck, Sliders } from 'lucide-react';
 import { formatActiveModelDisplay, PROVIDER_OPTIONS } from './studio-config';
 
@@ -57,11 +65,14 @@ export function LlmSettingsModal({
       isOpen={isOpen}
       onClose={onClose}
       title="AI Provider & Model Settings"
-      subtitle="Choose Claude, Groq, Gemini, OpenRouter, OpenAI, or Offline Mock."
-      icon={<Sliders className="h-4 w-4" />}
-      maxWidthClassName="max-w-xl"
+      size="lg"
+      backgroundColor="#12151E"
+      borderColor="#27272A"
+      textColor="#F4F4F5"
+      overlayBlur
+      className="max-h-[90vh] overflow-y-auto rounded-2xl"
     >
-      <form onSubmit={handleSubmit} className="p-5 space-y-5">
+      <form onSubmit={handleSubmit} className="space-y-5">
         <div className="p-3.5 rounded-xl bg-[#0B0D13] border border-zinc-800 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="h-8 w-8 rounded-lg bg-zinc-800/90 border border-zinc-700 flex items-center justify-center text-emerald-400 shrink-0">
@@ -159,19 +170,31 @@ export function LlmSettingsModal({
         )}
 
         <div className="space-y-2">
+          <label className="block text-xs font-medium text-zinc-300">Model Selection</label>
           <Select
-            label="Model Selection"
             value={isPresetModel ? draft.model || '' : 'custom'}
-            onChange={(e) => setDraft({ ...draft, model: e.target.value })}
+            onValueChange={(val) => setDraft({ ...draft, model: val })}
           >
-            {activeProvider?.models.map((m) => (
-              <option key={m.id} value={m.id} className="bg-[#12151E] text-white">
-                {m.name} ({m.id})
-              </option>
-            ))}
-            <option value="custom" className="bg-[#12151E] text-white">
-              Custom Model ID (enter below)...
-            </option>
+            <SelectTrigger className="h-9 bg-[#0A0C12] border-zinc-700/80 text-zinc-100 text-xs rounded-lg">
+              <SelectValue placeholder="Choose a model..." />
+            </SelectTrigger>
+            <SelectContent className="bg-[#12151E] border-zinc-700/80 text-zinc-100">
+              {activeProvider?.models.map((m) => (
+                <SelectItem
+                  key={m.id}
+                  value={m.id}
+                  className="text-xs focus:bg-zinc-800 focus:text-white"
+                >
+                  {m.name} ({m.id})
+                </SelectItem>
+              ))}
+              <SelectItem
+                value="custom"
+                className="text-xs focus:bg-zinc-800 focus:text-white"
+              >
+                Custom Model ID (enter below)...
+              </SelectItem>
+            </SelectContent>
           </Select>
 
           {(!isPresetModel || draft.model === 'custom') && (

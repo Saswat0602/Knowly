@@ -34,8 +34,8 @@ export function SourceInspector({
   };
 
   return (
-    <aside className="w-80 lg:w-96 shrink-0 border-l border-zinc-800 bg-[#0B0D13] flex flex-col overflow-hidden">
-      <div className="p-3 border-b border-zinc-800 flex items-center justify-between">
+    <aside className="w-80 lg:w-96 shrink-0 border-l border-white/[0.06] bg-[#0B0C11] flex flex-col overflow-hidden">
+      <div className="p-3 border-b border-white/[0.06] flex items-center justify-between">
         <div className="flex items-center gap-2">
           <BookOpen className="h-4 w-4 text-zinc-400" />
           <span className="text-xs font-semibold text-white tracking-tight">Source Inspector</span>

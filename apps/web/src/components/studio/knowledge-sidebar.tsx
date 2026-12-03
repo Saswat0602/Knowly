@@ -2,7 +2,15 @@
 
 import * as React from 'react';
 import { DocumentDTO, DocumentStatus, KnowledgeBaseDTO } from '@knowly/shared';
-import { Button, Input, Select } from '@knowly/ui';
+import { Button, Input } from '@knowly/ui';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from 'oryn-ui/select';
+import { ConfirmDeleteDialog } from './confirm-delete-dialog';
 import {
   FileText,
   FolderPlus,
@@ -109,6 +117,11 @@ export function KnowledgeSidebar({
   const [kbNameInput, setKbNameInput] = React.useState('');
   const [kbDescInput, setKbDescInput] = React.useState('');
   const [isSavingKb, setIsSavingKb] = React.useState(false);
+  const [confirmTarget, setConfirmTarget] = React.useState<
+    | { kind: 'kb'; name: string }
+    | { kind: 'doc'; id: string; title: string }
+    | null
+  >(null);
 
   const [docSearchQuery, setDocSearchQuery] = React.useState('');
   const [isDragging, setIsDragging] = React.useState(false);
@@ -146,8 +159,8 @@ export function KnowledgeSidebar({
   };
 
   return (
-    <aside className="w-72 lg:w-80 shrink-0 border-r border-zinc-800 bg-[#0B0D13] flex flex-col overflow-hidden">
-      <div className="p-3 border-b border-zinc-800 space-y-2">
+    <aside className="w-72 lg:w-80 shrink-0 border-r border-white/[0.06] bg-[#0B0C11] flex flex-col overflow-hidden">
+      <div className="p-3 border-b border-white/[0.06] space-y-2">
         <div className="flex items-center justify-between">
           <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
             Knowledge Base
@@ -173,15 +186,7 @@ export function KnowledgeSidebar({
                 </button>
                 <button
                   type="button"
-                  onClick={() => {
-                    if (
-                      window.confirm(
-                        `Delete Knowledge Base "${activeKb.name}" and all its documents & vectors?`,
-                      )
-                    ) {
-                      void onDeleteKb();
-                    }
-                  }}
+                  onClick={() => setConfirmTarget({ kind: 'kb', name: activeKb.name })}
                   className="text-zinc-500 hover:text-rose-400 cursor-pointer transition-colors"
                   title="Delete knowledge base"
                 >
@@ -208,20 +213,27 @@ export function KnowledgeSidebar({
           </div>
         </div>
 
-        <Select
-          value={selectedKbId}
-          onChange={(e) => onSelectKb(e.target.value)}
-          className="bg-zinc-900 font-medium"
-        >
-          {kbs.length === 0 ? (
-            <option value="">No Knowledge Bases yet</option>
-          ) : (
-            kbs.map((kb) => (
-              <option key={kb.id} value={kb.id}>
-                {kb.name} ({kb.documentCount} docs)
-              </option>
-            ))
-          )}
+        <Select value={selectedKbId} onValueChange={onSelectKb}>
+          <SelectTrigger className="h-9 bg-[#0A0C12] border-zinc-700/80 text-zinc-100 text-xs font-medium rounded-lg">
+            <SelectValue placeholder="Select Knowledge Base" />
+          </SelectTrigger>
+          <SelectContent className="bg-[#12151E] border-zinc-700/80 text-zinc-100">
+            {kbs.length === 0 ? (
+              <SelectItem value="__empty__" disabled>
+                No Knowledge Bases yet
+              </SelectItem>
+            ) : (
+              kbs.map((kb) => (
+                <SelectItem
+                  key={kb.id}
+                  value={kb.id}
+                  className="text-xs focus:bg-zinc-800 focus:text-white"
+                >
+                  {kb.name} ({kb.documentCount} docs)
+                </SelectItem>
+              ))
+            )}
+          </SelectContent>
         </Select>
 
         {formMode && (
@@ -273,7 +285,7 @@ export function KnowledgeSidebar({
         )}
       </div>
 
-      <div className="p-3 border-b border-zinc-800">
+      <div className="p-3 border-b border-white/[0.06]">
         <div
           onDragOver={(e) => {
             e.preventDefault();
@@ -289,10 +301,10 @@ export function KnowledgeSidebar({
             void handleFileSelection(e.dataTransfer.files);
           }}
           onClick={() => fileInputRef.current?.click()}
-          className={`border border-dashed rounded-lg p-3 text-center cursor-pointer transition-all ${
+          className={`border border-dashed rounded-xl p-3 text-center cursor-pointer transition-all ${
             isDragging
-              ? 'border-zinc-500 bg-zinc-800/40'
-              : 'border-zinc-800 hover:border-zinc-700 bg-zinc-900/30 hover:bg-zinc-900/60'
+              ? 'border-white/30 bg-white/[0.06]'
+              : 'border-white/10 hover:border-white/20 bg-white/[0.02] hover:bg-white/[0.04]'
           }`}
         >
           <input
@@ -304,7 +316,7 @@ export function KnowledgeSidebar({
             disabled={isUploading || !selectedKbId}
           />
           <div className="flex flex-col items-center gap-1">
-            <div className="h-7 w-7 rounded-md bg-zinc-800 border border-zinc-700 flex items-center justify-center text-zinc-300">
+            <div className="h-7 w-7 rounded-lg bg-white/[0.06] flex items-center justify-center text-zinc-300">
               <UploadCloud className="h-3.5 w-3.5" />
             </div>
             <div className="text-xs font-medium text-zinc-200">
@@ -317,14 +329,14 @@ export function KnowledgeSidebar({
         </div>
 
         {uploadStatus && (
-          <div className="mt-2 px-2.5 py-1.5 rounded-md bg-zinc-900 border border-zinc-700 text-[11px] text-zinc-300 flex items-center gap-2">
+          <div className="mt-2 px-2.5 py-1.5 rounded-lg bg-white/[0.04] text-[11px] text-zinc-300 flex items-center gap-2">
             <RefreshCw className="h-3 w-3 animate-spin shrink-0 text-zinc-400" />
             <span className="truncate">{uploadStatus}</span>
           </div>
         )}
       </div>
 
-      <div className="p-2.5 px-3 border-b border-zinc-800/60 flex items-center justify-between gap-2">
+      <div className="p-2.5 px-3 border-b border-white/[0.05] flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
             Documents ({filteredDocs.length})
@@ -386,12 +398,12 @@ export function KnowledgeSidebar({
               <div
                 key={doc.id}
                 onClick={() => onInspectDoc(doc.id)}
-                className={`group p-2.5 rounded-lg border transition-all cursor-pointer ${
+                className={`group p-2.5 rounded-lg transition-all cursor-pointer ${
                   isSelected
-                    ? 'bg-zinc-800/80 border-zinc-600 shadow-xs'
+                    ? 'bg-white/[0.08]'
                     : isScoped
-                      ? 'bg-zinc-900/70 border-emerald-500/40'
-                      : 'bg-zinc-900/40 hover:bg-zinc-800/60 border-zinc-800/80 hover:border-zinc-700'
+                      ? 'bg-emerald-500/[0.08]'
+                      : 'hover:bg-white/[0.04]'
                 }`}
               >
                 <div className="flex items-start justify-between gap-2">
@@ -437,9 +449,7 @@ export function KnowledgeSidebar({
                       type="button"
                       onClick={(e) => {
                         e.stopPropagation();
-                        if (window.confirm(`Delete document "${doc.title}"?`)) {
-                          void onDeleteDoc(doc.id);
-                        }
+                        setConfirmTarget({ kind: 'doc', id: doc.id, title: doc.title });
                       }}
                       className="opacity-0 group-hover:opacity-100 p-1 text-zinc-500 hover:text-rose-400 transition-all rounded hover:bg-rose-500/10 cursor-pointer"
                       title="Delete document"
@@ -454,7 +464,7 @@ export function KnowledgeSidebar({
         )}
       </div>
 
-      <div className="p-2.5 border-t border-zinc-800 bg-[#0C0E14] text-[11px] text-zinc-500 space-y-1">
+      <div className="p-2.5 border-t border-white/[0.06] bg-[#0B0C11] text-[11px] text-zinc-500 space-y-1">
         <div className="flex items-center justify-between">
           <span>Embedding Model</span>
           <span className="font-mono text-zinc-400">all-MiniLM-L6-v2</span>
@@ -464,6 +474,31 @@ export function KnowledgeSidebar({
           <span className="font-mono text-zinc-400">Chroma + pgvector</span>
         </div>
       </div>
+
+      <ConfirmDeleteDialog
+        open={confirmTarget !== null}
+        title={
+          confirmTarget?.kind === 'kb'
+            ? `Delete Knowledge Base "${confirmTarget.name}"?`
+            : `Delete Document "${confirmTarget?.title ?? ''}"?`
+        }
+        description={
+          confirmTarget?.kind === 'kb'
+            ? 'This will permanently delete the knowledge base, all uploaded files, PostgreSQL chunks, and ChromaDB vectors.'
+            : 'This will permanently remove the document file, indexed chunks, and vector embeddings.'
+        }
+        onOpenChange={(open) => {
+          if (!open) setConfirmTarget(null);
+        }}
+        onConfirm={async () => {
+          if (!confirmTarget) return;
+          if (confirmTarget.kind === 'kb') {
+            await onDeleteKb();
+          } else {
+            await onDeleteDoc(confirmTarget.id);
+          }
+        }}
+      />
     </aside>
   );
 }

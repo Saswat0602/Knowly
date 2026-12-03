@@ -279,6 +279,8 @@ importers:
         specifier: ^5.8.2
         version: 5.9.3
 
+  apps/rag-service: {}
+
   apps/web:
     dependencies:
       '@knowly/config':
@@ -299,6 +301,9 @@ importers:
       next:
         specifier: ^15.2.1
         version: 15.5.29(@types/node@22.20.5)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      oryn-ui:
+        specifier: ^3.2.6
+        version: 3.2.6(lucide-react@1.77.0(@types/react@19.3.0)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(tailwindcss@4.3.5)
       react:
         specifier: ^19.0.0
         version: 19.3.1
@@ -2550,6 +2555,19 @@ packages:
   ora@5.4.1:
     resolution: {integrity: sha512-5b6Y85tPxZZ7QytO+BQzysW31HJku27cRIlkbAXaNx+BdcVi+LlRFmVXzeF6a7JCwJpyw5c4b+YSVImQIrBpuQ==}
     engines: {node: '>=10'}
+
+  oryn-ui@3.2.6:
+    resolution: {integrity: sha512-kUWuE8blO275AHfJK+E8bKcwAcqr5ZQpwPOyQXb09lfNMBQ5Y+TBJlkk9+M5u/o6KqRsSKr2ISs7QRWnhK46Qw==}
+    engines: {node: '>=20.0.0'}
+    hasBin: true
+    peerDependencies:
+      lucide-react: ^0.577.0
+      react: '>=18.0.0'
+      react-dom: '>=18.0.0'
+      tailwindcss: '>=3.0.0'
+    peerDependenciesMeta:
+      lucide-react:
+        optional: true
 
   package-json-from-dist@1.0.1:
     resolution: {integrity: sha512-UEZIS3/by4OC8vL3P2dTXRETpebLI2NiI5vIrjaD/5UtrkFX/tNbwjTSRAGC/+7CAo2pIcBaRgWmcBBHcsaCIw==}
@@ -5117,6 +5135,16 @@ snapshots:
       log-symbols: 4.1.0
       strip-ansi: 6.0.1
       wcwidth: 1.0.1
+
+  oryn-ui@3.2.6(lucide-react@1.77.0(@types/react@19.3.0)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(tailwindcss@4.3.5):
+    dependencies:
+      clsx: 2.1.1
+      react: 19.3.1
+      react-dom: 19.3.1(react@19.3.1)
+      tailwind-merge: 3.7.1
+      tailwindcss: 4.3.5
+    optionalDependencies:
+      lucide-react: 1.77.0(@types/react@19.3.0)(react@19.3.1)
 
   package-json-from-dist@1.0.1: {}
 

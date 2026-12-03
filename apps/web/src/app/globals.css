@@ -1,10 +1,28 @@
 @import "tailwindcss";
 @source "../../../../packages/ui/src";
+@source "../../node_modules/oryn-ui/dist";
 
 :root {
   --background: #090A0F;
   --foreground: #F4F4F5;
-  --hairline: #27272A;
+  --hairline: rgba(255, 255, 255, 0.06);
+  --card: 225 22% 9%;
+  --card-foreground: 240 5% 96%;
+  --popover: 225 25% 10%;
+  --popover-foreground: 240 5% 96%;
+  --primary: 240 5% 96%;
+  --primary-foreground: 240 6% 10%;
+  --secondary: 240 4% 16%;
+  --secondary-foreground: 240 5% 96%;
+  --muted: 240 4% 16%;
+  --muted-foreground: 240 5% 65%;
+  --accent: 240 4% 16%;
+  --accent-foreground: 240 5% 96%;
+  --destructive: 0 72% 51%;
+  --destructive-foreground: 0 0% 98%;
+  --border: 240 4% 16%;
+  --input: 240 4% 18%;
+  --ring: 240 5% 65%;
 }
 
 body {

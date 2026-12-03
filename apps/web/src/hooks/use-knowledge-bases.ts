@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { KnowledgeBaseDTO, DocumentDTO, DocumentChunkDTO } from '@knowly/shared';
+import { KnowledgeBaseDTO, DocumentDTO, DocumentChunkDTO, DocumentStatus } from '@knowly/shared';
 import {
   fetchKnowledgeBases,
   createKnowledgeBase,
@@ -54,6 +54,33 @@ export function useKnowledgeBases(initialKbs: KnowledgeBaseDTO[]) {
       setDocuments([]);
     }
   }, [selectedKbId, loadDocuments]);
+
+  // Automatically poll document status while any document is still ingesting
+  const hasPendingDocs = documents.some(
+    (d) => d.status !== DocumentStatus.INDEXED && d.status !== DocumentStatus.FAILED,
+  );
+
+  React.useEffect(() => {
+    if (!selectedKbId || !hasPendingDocs) return;
+
+    const timer = setInterval(async () => {
+      try {
+        const latest = await fetchDocuments(selectedKbId);
+        setDocuments(latest);
+        const stillPending = latest.some(
+          (d) => d.status !== DocumentStatus.INDEXED && d.status !== DocumentStatus.FAILED,
+        );
+        if (!stillPending) {
+          const nextKbs = await fetchKnowledgeBases();
+          setKbs(nextKbs);
+        }
+      } catch {
+        // Ignore transient polling errors
+      }
+    }, 2000);
+
+    return () => clearInterval(timer);
+  }, [selectedKbId, hasPendingDocs]);
 
   const reloadKnowledgeBases = React.useCallback(async () => {
     const nextKbs = await fetchKnowledgeBases();
