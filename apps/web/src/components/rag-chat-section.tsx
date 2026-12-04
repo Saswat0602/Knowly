@@ -9,10 +9,6 @@ import {
 import { streamRag } from '@/lib/api-client';
 import {
   Card,
-  CardHeader,
-  CardTitle,
-  CardDescription,
-  CardContent,
   Button,
   Badge,
 } from '@knowly/ui';
@@ -21,15 +17,12 @@ import {
   Send,
   BookOpen,
   CheckCircle2,
-  AlertCircle,
   Clock,
   Layers,
   X,
   Bot,
   User,
-  ChevronRight,
   Database,
-  ExternalLink,
 } from 'lucide-react';
 
 interface ChatMessage {

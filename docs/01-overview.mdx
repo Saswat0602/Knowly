@@ -1,0 +1,34 @@
+---
+title: Knowly Overview & Architecture
+description: Full-stack monorepo architecture spanning Next.js 15 Studio, NestJS API, BullMQ Worker, FastAPI RAG Engine, pgvector, ChromaDB, and Redis.
+section: Getting Started
+order: 1
+readingTime: 4 min
+---
+
+# Knowly Overview & Architecture
+
+Knowly is a multi-tenant **Enterprise RAG & Autonomous Agentic AI Platform** designed as a pnpm + Turborepo monorepo with strict separation between frontend UI, API orchestration, async ingestion workers, and Python ML/vector processing.
+
+> [!NOTE]
+> Every document uploaded to Knowly is indexed into **both ChromaDB** (dense HNSW collection) and **PostgreSQL + pgvector** (HNSW cosine index + GIN full-text search index) for resilient hybrid retrieval.
+
+## Monorepo Layout
+
+| Workspace | Stack | Port / Role |
+|---|---|---|
+| `apps/web` | Next.js 15, React 19, Tailwind CSS v4, `oryn-ui` | `:3000` — Knowly Studio & `/docs` portal |
+| `apps/api` | NestJS 11, Prisma, BullMQ, `ioredis` | `:4000` — Auth, KB/Doc APIs, Hybrid RAG, Agentic Engine, Usage & Eval |
+| `apps/worker` | Node.js, BullMQ Worker, AWS S3 SDK | Background ingestion orchestrator & cache invalidator |
+| `apps/rag-service` | Python 3.12, FastAPI, RapidOCR, FlashRank, ChromaDB | `:8001` — Extraction, OCR, contextual chunking, embeddings & neural reranking |
+| `packages/ai-core` | TypeScript, OpenAI SDK, Zod | LLM providers, `AgentWorkflowRunner`, RRF fusion, math evaluator |
+| `packages/database` | Prisma 6, PostgreSQL + `pgvector` | `:5433` — Multi-tenant schema & migrations |
+| `packages/shared` | TypeScript DTOs, Enums, Zod schemas | Single source of truth across API, Worker, and Web |
+
+## Data Flow Summary
+
+1. **Upload**: `apps/web` uploads PDF, DOCX, Markdown, MDX, or TXT to `POST /api/v1/documents/upload`.
+2. **Queue & Extract**: `DocumentService` saves the file (local disk or MinIO/S3) and pushes a BullMQ job to Redis (`:6379`). `apps/worker` forwards bytes to Python `POST /api/v1/process-document`.
+3. **Index**: Python extracts text (with RapidOCR fallback for scanned PDFs), runs heading-aware contextual chunking, generates 384-dim `all-MiniLM-L6-v2` embeddings, upserts to ChromaDB, and returns chunks + embeddings for PostgreSQL `document_chunks` persistence.
+4. **Query**: `RagService` or `AgentWorkflowService` checks the two-tier Redis cache, retrieves candidates via ChromaDB + pgvector + FTS, fuses via RRF, reranks via FlashRank, and streams grounded answers with `[N]` citations.
+

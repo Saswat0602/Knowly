@@ -4,6 +4,7 @@ export const SUPPORTED_MIME_TYPES: Record<string, string> = {
   'text/plain': 'TXT',
   'text/markdown': 'MARKDOWN',
   'text/x-markdown': 'MARKDOWN',
+  'text/mdx': 'MARKDOWN',
 };
 
 export const MAX_UPLOAD_FILE_SIZE_BYTES = 50 * 1024 * 1024; // 50MB

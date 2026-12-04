@@ -1,0 +1,42 @@
+---
+title: Ingestion & Contextual Chunking
+description: Document extraction, RapidOCR scanned PDF fallback, heading-aware structural chunking, parent-child windows, and vector persistence.
+section: Core Pipeline
+order: 2
+readingTime: 5 min
+---
+
+# Ingestion & Contextual Chunking
+
+Knowly separates document ingestion from HTTP request handling using **BullMQ** (`document-ingestion` queue) and delegates parsing, chunking, and embedding to the Python `apps/rag-service`.
+
+## Supported Formats
+
+| Format | Extensions | Extraction Engine |
+|---|---|---|
+| PDF | `.pdf` | `pypdf` per-page extraction + `pdftoppm` & `RapidOCR` fallback when extracted text < 20 chars |
+| Word | `.docx` | `python-docx` paragraph extraction |
+| Markdown / MDX | `.md`, `.markdown`, `.mdx` | UTF-8 decode with automatic YAML frontmatter stripping |
+| Plain Text | `.txt` | UTF-8 decode |
+
+## Heading-Aware Structural Chunking
+
+Fixed-size character slicing breaks Markdown tables, fenced code snippets, and section boundaries. `TextChunker` (`apps/rag-service/app/services/chunker.py`) improves retrieval precision in three ways:
+
+1. **Structural Block Detection**:
+   - Tracks Markdown `#` through `######` headers into a live `heading_path` stack (e.g. `["Core Architecture", "Vector Store"]`).
+   - Keeps fenced code blocks (`` ```...``` ``) and pipe tables (`| ... |`) atomic whenever they fit within `1.5 * chunk_size`.
+2. **Parent-Child Windows**:
+   - Groups consecutive blocks in the same heading section up to `parent_size` (default `1600` chars).
+   - Splits into smaller child chunks (`800` chars) for tight semantic matching while storing `parent_content` in metadata so `ContextBuilder` can pass richer surrounding context to the LLM.
+3. **Contextual Embeddings**:
+   - Before generating 384-dim `all-MiniLM-L6-v2` embeddings, Knowly prepends:
+
+```text
+[Document: Knowly Architecture | Section: Core Pipeline > Vector Store]
+<chunk content>
+```
+
+> [!TIP]
+> The Studio sidebar automatically polls every **2 seconds** whenever any document is in `PENDING`, `EXTRACTING`, `CHUNKING`, or `EMBEDDING` status until indexing completes.
+

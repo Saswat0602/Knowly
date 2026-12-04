@@ -8,6 +8,7 @@ import {
   AgentWorkflowRunner,
   computeGroundednessScore,
   ILLMProvider,
+  TokenUsage,
 } from '@knowly/ai-core';
 import {
   AgentStepDTO,
@@ -238,10 +239,14 @@ export class AgentWorkflowService {
     yield { type: 'citations', citations: workflow.citations };
 
     let fullAnswer = '';
+    let reportedUsage: TokenUsage | undefined;
     try {
       for await (const token of provider.streamChatCompletion(workflow.synthesisMessages, {
         temperature: 0.2,
         maxTokens: 1400,
+        onUsage: (usage) => {
+          reportedUsage = usage;
+        },
       })) {
         fullAnswer += token;
         yield { type: 'token', token };
@@ -255,17 +260,13 @@ export class AgentWorkflowService {
 
     const latencyMs = Date.now() - startTime;
     const groundednessScore = computeGroundednessScore(fullAnswer, workflow.citations);
-    const promptChars = workflow.synthesisMessages.reduce((sum, m) => sum + m.content.length, 0);
-    const promptTokens = Math.max(1, Math.ceil(promptChars / 4));
-    const completionTokens = Math.max(1, Math.ceil(fullAnswer.length / 4));
-    const totalTokens = promptTokens + completionTokens;
-    const estimatedCostUsd = estimateTokenCostUsd(promptTokens, completionTokens, modelUsed);
-    const tokensUsed: TokenUsageDTO = {
-      promptTokens,
-      completionTokens,
-      totalTokens,
-      estimatedCostUsd,
-    };
+    const tokensUsed: TokenUsageDTO = this.ragService.resolveStreamingUsage(
+      workflow.synthesisMessages,
+      fullAnswer,
+      modelUsed,
+      reportedUsage,
+    );
+    const estimatedCostUsd = tokensUsed.estimatedCostUsd ?? 0;
 
     await this.conversations.appendTurn({
       conversationId,

@@ -5,12 +5,13 @@ import { RagService } from './rag.service';
 import { AgentWorkflowService } from './agent-workflow.service';
 import { VectorStoreService } from './vector-store.service';
 import { ConversationService } from './conversation.service';
+import { RagCacheService } from './rag-cache.service';
 
 @Module({
   imports: [PrismaModule],
   controllers: [RagController],
-  providers: [RagService, AgentWorkflowService, VectorStoreService, ConversationService],
-  exports: [RagService, AgentWorkflowService, VectorStoreService, ConversationService],
+  providers: [RagService, AgentWorkflowService, VectorStoreService, ConversationService, RagCacheService],
+  exports: [RagService, AgentWorkflowService, VectorStoreService, ConversationService, RagCacheService],
 })
 export class RagModule {}
 

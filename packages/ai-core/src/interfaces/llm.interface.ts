@@ -21,6 +21,7 @@ export interface ChatCompletionOptions {
   topP?: number;
   stop?: string[];
   responseFormat?: 'text' | 'json_object';
+  onUsage?: (usage: TokenUsage) => void;
 }
 
 export interface ChatCompletionResult {

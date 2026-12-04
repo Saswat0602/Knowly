@@ -401,6 +401,14 @@ export function RagChatPanel({
                                   <span>·</span>
                                 </>
                               )}
+                              {msg.cacheHit && (
+                                <>
+                                  <span className="px-1.5 py-0.5 rounded bg-sky-500/10 border border-sky-500/30 text-sky-300">
+                                    Cached ({msg.cacheHit})
+                                  </span>
+                                  <span>·</span>
+                                </>
+                              )}
                               <span>Synthesized in {msg.latencyMs}ms</span>
                               {msg.stageLatencies && (
                                 <span

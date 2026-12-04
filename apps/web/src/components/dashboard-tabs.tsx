@@ -6,11 +6,9 @@ import { KnowledgeBaseManager } from './knowledge-base-section';
 import { RagChatSection } from './rag-chat-section';
 import {
   MessageSquareCode,
-  FolderKanban,
   Files,
   Database,
   Layers,
-  Sparkles,
 } from 'lucide-react';
 
 interface DashboardTabsProps {
@@ -18,7 +16,7 @@ interface DashboardTabsProps {
   apiOnline?: boolean;
 }
 
-export function DashboardTabs({ initialKbs, apiOnline = true }: DashboardTabsProps) {
+export function DashboardTabs({ initialKbs }: DashboardTabsProps) {
   const [activeTab, setActiveTab] = React.useState<'chat' | 'documents'>('chat');
 
   const totalDocs = initialKbs.reduce((acc, kb) => acc + kb.documentCount, 0);

@@ -24,7 +24,8 @@ export class ContextBuilder {
       const chunk = chunks[i];
       if (!chunk) continue;
 
-      const estimatedTokens = Math.ceil(chunk.content.length / 4);
+      const contextBody = chunk.parentContent?.trim() || chunk.content;
+      const estimatedTokens = Math.ceil(contextBody.length / 4);
       if (accumulatedTokens + estimatedTokens > maxTokens && citations.length > 0) {
         break;
       }
@@ -32,6 +33,10 @@ export class ContextBuilder {
       const citationId = i + 1;
       const title = chunk.documentTitle ?? 'Document';
       const pageInfo = chunk.metadata.pageNumber ? ` (Page ${chunk.metadata.pageNumber})` : '';
+      const headingInfo =
+        chunk.metadata.headingPath && chunk.metadata.headingPath.length > 0
+          ? ` | ${chunk.metadata.headingPath.join(' > ')}`
+          : '';
 
       citations.push({
         citationId,
@@ -42,7 +47,9 @@ export class ContextBuilder {
         relevanceScore: chunk.score,
       });
 
-      formattedBlocks.push(`[Source ${citationId} | ${title}${pageInfo}]:\n${chunk.content}`);
+      formattedBlocks.push(
+        `[Source ${citationId} | ${title}${pageInfo}${headingInfo}]:\n${contextBody}`,
+      );
       accumulatedTokens += estimatedTokens;
     }
 

@@ -342,6 +342,7 @@ export async function streamRag(
         tokensUsed?: TokenUsageDTO;
         estimatedCostUsd?: number;
         stageLatencies?: StageLatenciesDTO;
+        cacheHit?: 'exact' | 'semantic';
       },
     ) => void;
     onError: (err: string) => void;
@@ -399,6 +400,7 @@ export async function streamRag(
               tokensUsed: event.tokensUsed,
               estimatedCostUsd: event.estimatedCostUsd,
               stageLatencies: event.stageLatencies,
+              cacheHit: event.cacheHit,
             });
           } else if (event.type === 'error') {
             callbacks.onError(event.message);

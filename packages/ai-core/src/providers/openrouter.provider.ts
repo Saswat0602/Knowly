@@ -6,6 +6,7 @@ import {
   ChatCompletionResult,
   ILLMProvider,
 } from '../interfaces/llm.interface';
+import { streamOpenAICompatibleCompletion } from './openai-stream.helper.js';
 
 function mapToOpenAIMessage(m: ChatMessage): OpenAI.ChatCompletionMessageParam {
   if (m.role === 'tool') {
@@ -81,20 +82,13 @@ export class OpenRouterProvider implements ILLMProvider {
     messages: ChatMessage[],
     options?: ChatCompletionOptions,
   ): AsyncIterable<string> {
-    const stream = await this.client.chat.completions.create({
-      model: this.model,
-      messages: messages.map(mapToOpenAIMessage),
-      temperature: options?.temperature ?? 0.2,
-      max_tokens: options?.maxTokens,
-      stream: true,
-    });
-
-    for await (const chunk of stream) {
-      const delta = chunk.choices[0]?.delta.content;
-      if (delta) {
-        yield delta;
-      }
-    }
+    yield* streamOpenAICompatibleCompletion(
+      this.client,
+      this.model,
+      messages,
+      options,
+      0.2,
+    );
   }
 
   async structuredOutput<T>(

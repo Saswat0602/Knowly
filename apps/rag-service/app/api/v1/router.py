@@ -43,8 +43,9 @@ async def process_document(request: DocumentProcessRequest):
     # Step 1: Extraction
     pages = DocumentExtractor.extract(raw_bytes, request.format)
 
-    # Step 2: Intelligent Chunking
+    # Step 2: Heading-Aware Contextual Chunking
     chunker = TextChunker(chunk_size=request.chunk_size, chunk_overlap=request.chunk_overlap)
+    doc_title = request.document_title or request.filename
     all_chunks = []
     chunk_counter = 0
 
@@ -54,7 +55,8 @@ async def process_document(request: DocumentProcessRequest):
             document_id=request.document_id,
             knowledge_base_id=request.knowledge_base_id,
             page_number=page_num,
-            start_chunk_idx=chunk_counter
+            start_chunk_idx=chunk_counter,
+            document_title=doc_title,
         )
         all_chunks.extend(chunks)
         chunk_counter += len(chunks)

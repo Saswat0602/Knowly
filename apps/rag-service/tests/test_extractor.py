@@ -15,3 +15,12 @@ def test_extract_plain_text_and_markdown():
 def test_extract_empty_text_returns_empty_string_page():
     pages = DocumentExtractor.extract(b"   \n  ", "TXT")
     assert pages == [(1, "")]
+
+
+def test_extract_mdx_strips_frontmatter():
+    mdx = "---\ntitle: Test Doc\norder: 1\n---\n\n# Heading\n\nBody text."
+    pages = DocumentExtractor.extract(mdx.encode("utf-8"), "MDX")
+    assert len(pages) == 1
+    assert "title: Test Doc" not in pages[0][1]
+    assert "# Heading" in pages[0][1]
+    assert "Body text." in pages[0][1]

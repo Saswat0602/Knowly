@@ -1,6 +1,7 @@
 import * as fs from 'fs/promises';
 import * as path from 'path';
 import { Worker, Job } from 'bullmq';
+import Redis from 'ioredis';
 import { S3Client, GetObjectCommand } from '@aws-sdk/client-s3';
 import {
   QueueName,
@@ -61,6 +62,15 @@ export function createDocumentIngestionWorker(redisConnection: {
     : rawRagUrl;
   const baseUploadDir =
     process.env.STORAGE_LOCAL_DIR || path.resolve(process.cwd(), '../../data/uploads');
+  const cacheRedis = new Redis({
+    host: redisConnection.host,
+    port: redisConnection.port,
+    password: redisConnection.password,
+    lazyConnect: true,
+    maxRetriesPerRequest: 1,
+    enableOfflineQueue: false,
+  });
+  cacheRedis.on('error', () => undefined);
 
   const worker = new Worker<DocumentIngestionJobData>(
     QueueName.DOCUMENT_INGESTION,
@@ -87,6 +97,7 @@ export function createDocumentIngestionWorker(redisConnection: {
             document_id: documentId,
             knowledge_base_id: knowledgeBaseId,
             filename: originalFilename,
+            document_title: originalFilename,
             file_bytes_base64: fileBytes.toString('base64'),
             format,
             chunk_size: 800,
@@ -107,6 +118,8 @@ export function createDocumentIngestionWorker(redisConnection: {
               chunk_index: number;
               page_number?: number;
               token_count: number;
+              heading_path?: string[];
+              parent_content?: string | null;
               [key: string]: unknown;
             };
             embedding?: number[];
@@ -119,7 +132,11 @@ export function createDocumentIngestionWorker(redisConnection: {
           content: c.content,
           tokenCount: c.metadata.token_count,
           pageNumber: c.metadata.page_number,
-          metadata: c.metadata,
+          metadata: {
+            ...c.metadata,
+            headingPath: c.metadata.heading_path ?? [],
+            parentContent: c.metadata.parent_content ?? undefined,
+          },
           embedding: c.embedding,
         }));
 
@@ -165,6 +182,21 @@ export function createDocumentIngestionWorker(redisConnection: {
             errorMessage: null,
           },
         });
+
+        // Invalidate cached RAG responses for this knowledge base
+        try {
+          if (cacheRedis.status === 'wait') {
+            await cacheRedis.connect();
+          }
+          const keysSetKey = `knowly:rag:keys:${knowledgeBaseId}`;
+          const exactKeys = await cacheRedis.smembers(keysSetKey);
+          const toDelete = [`knowly:rag:sem:${knowledgeBaseId}`, keysSetKey, ...exactKeys];
+          if (toDelete.length > 0) {
+            await cacheRedis.del(...toDelete);
+          }
+        } catch {
+          // Cache invalidation is best-effort
+        }
 
         console.log(`[Worker] Ingestion COMPLETE for "${originalFilename}" [${documentId}]`);
         console.log(`Chunks Saved: ${chunksToSave.length} | Total Tokens: ~${totalTokens}\n`);

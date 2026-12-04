@@ -38,7 +38,8 @@ class ChromaService:
         collection = self.get_collection(knowledge_base_id)
         ids = [f"{c.metadata.document_id}_chunk_{c.metadata.chunk_index}" for c in chunks]
         documents = [c.content for c in chunks]
-        embeddings = self.embed_texts(documents)
+        texts_to_embed = [c.embedding_text or c.content for c in chunks]
+        embeddings = self.embed_texts(texts_to_embed)
         metadatas = [
             {
                 "document_id": c.metadata.document_id,
@@ -46,6 +47,8 @@ class ChromaService:
                 "chunk_index": c.metadata.chunk_index,
                 "page_number": c.metadata.page_number or 0,
                 "token_count": c.metadata.token_count,
+                "heading_path": " > ".join(c.metadata.heading_path),
+                "parent_content": (c.metadata.parent_content or "")[:1800],
             }
             for c in chunks
         ]

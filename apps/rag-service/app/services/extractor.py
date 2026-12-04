@@ -1,5 +1,6 @@
 import io
 import os
+import re
 import glob
 import shutil
 import subprocess
@@ -91,9 +92,11 @@ class DocumentExtractor:
 
     @staticmethod
     def extract_text(file_bytes: bytes) -> List[Tuple[int, str]]:
-        """Extract raw plain text or Markdown."""
-        text = file_bytes.decode("utf-8", errors="replace")
-        return [(1, text.strip())]
+        """Extract raw plain text, Markdown, or MDX (stripping YAML frontmatter if present)."""
+        text = file_bytes.decode("utf-8", errors="replace").strip()
+        if text.startswith("---"):
+            text = re.sub(r"^---\s*\n[\s\S]*?\n---\s*(?:\n|$)", "", text, count=1).strip()
+        return [(1, text)]
 
     @classmethod
     def extract(cls, file_bytes: bytes, file_format: str) -> List[Tuple[int, str]]:
@@ -102,7 +105,7 @@ class DocumentExtractor:
             return cls.extract_pdf(file_bytes)
         elif fmt == "DOCX":
             return cls.extract_docx(file_bytes)
-        elif fmt in ["TXT", "MARKDOWN", "MD"]:
+        elif fmt in ["TXT", "MARKDOWN", "MD", "MDX"]:
             return cls.extract_text(file_bytes)
         else:
             # Fallback to UTF-8 text decode

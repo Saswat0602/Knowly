@@ -1,0 +1,37 @@
+---
+title: Hybrid RAG, Reranking & Redis Cache
+description: Query rewriting, HNSW pgvector + GIN full-text Reciprocal Rank Fusion, FlashRank cross-encoder reranking, and two-tier Redis semantic caching.
+section: Core Pipeline
+order: 3
+readingTime: 5 min
+---
+
+# Hybrid RAG, Reranking & Redis Cache
+
+Standard RAG queries in `RagService` (`apps/api/src/modules/rag/rag.service.ts`) combine dense vector search, PostgreSQL keyword search, neural cross-encoder reranking, and Redis caching.
+
+## Retrieval & Ranking Stages
+
+1. **Contextual Query Rewriting**:
+   - For multi-turn conversations, rewrites ambiguous follow-up questions (e.g., *"What ports does it use?"*) into standalone search queries using recent turn history.
+2. **Parallel Hybrid Retrieval**:
+   - **Semantic Search**: Queries ChromaDB (`:8000`) and automatically falls back to PostgreSQL `pgvector` (`<=>` cosine operator backed by partial `idx_document_chunks_embedding_hnsw`).
+   - **Keyword Search**: Runs PostgreSQL Full-Text Search (`to_tsvector('english', content) @@ plainto_tsquery(...)` backed by `idx_document_chunks_content_fts_gin`) with an `ILIKE` token fallback for exact identifiers like `AES-256` or UUIDs.
+3. **Reciprocal Rank Fusion (RRF)**:
+   - Merges vector and keyword rankings (`vectorWeight: 0.65`, `keywordWeight: 0.35`, `k = 60`).
+4. **Two-Stage Reranking**:
+   - Calls Python FlashRank cross-encoder (`ms-marco-TinyBERT-L-2-v2`) at `POST /api/v1/rerank`, blends cross-encoder + retrieval scores (`0.65 / 0.35`), and applies `LexicalBoostReranker`.
+5. **Groundedness Scoring**:
+   - Computes a `0..1` lexical overlap & citation coverage score (`computeGroundednessScore`) on every response.
+
+## Two-Tier Redis Query Cache (`RagCacheService`)
+
+For single-turn queries (`history.length === 0`), `RagCacheService` checks Redis before touching retrieval or LLMs:
+
+| Tier | Key / Mechanism | Typical Latency |
+|---|---|---|
+| **Tier 1 (Exact)** | SHA-256 of `(kbId, topK, minScore, hybrid, rerank, scopedDocs, model, normalizedQuery)` | `~2 ms` |
+| **Tier 2 (Semantic)** | Cosine similarity `>= 0.96` against up to 50 recent embedded queries per KB | `~200 ms` |
+
+Cache keys for a Knowledge Base are automatically invalidated whenever a document is uploaded, retried, indexed by BullMQ, or deleted.
+

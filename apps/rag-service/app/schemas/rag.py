@@ -7,11 +7,15 @@ class ChunkMetadata(BaseModel):
     token_count: int = 0
     document_id: str
     knowledge_base_id: str
+    heading_path: List[str] = []
+    parent_content: Optional[str] = None
+
 
 class ChunkItem(BaseModel):
     content: str
     metadata: ChunkMetadata
     embedding: Optional[List[float]] = None
+    embedding_text: Optional[str] = None
 
 
 class EmbedRequest(BaseModel):
@@ -26,6 +30,7 @@ class DocumentProcessRequest(BaseModel):
     document_id: str
     knowledge_base_id: str
     filename: str
+    document_title: Optional[str] = None
     file_bytes_base64: Optional[str] = None
     file_url: Optional[str] = None
     format: str = "PDF"  # PDF, DOCX, TXT, MARKDOWN

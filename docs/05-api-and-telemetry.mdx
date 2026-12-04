@@ -1,0 +1,38 @@
+---
+title: API Reference, Usage & Evaluation
+description: REST & SSE endpoints, dynamic BYOK LLM providers, exact streaming token tracking, Redis rate limiting, and RAG evaluation suite.
+section: Platform APIs
+order: 5
+readingTime: 5 min
+---
+
+# API Reference, Usage & Evaluation
+
+Base URL: `http://localhost:4000/api/v1` (interactive Swagger docs at `/docs` on port `4000`).
+
+## Core Endpoints
+
+| Method & Path | Description | Rate Limit |
+|---|---|---|
+| `POST /rag/query` | Synchronous Standard or Agentic RAG query | 20 req / 60s |
+| `POST /rag/query/stream` | Server-Sent Events (`meta`, `agent_step`, `citations`, `token`, `done`) | 20 req / 60s |
+| `GET /rag/search` | Raw hybrid/semantic retrieval without LLM synthesis | 60 req / 60s |
+| `GET /rag/conversations` | List persisted conversations for a Knowledge Base | 60 req / 60s |
+| `POST /documents/upload` | Multipart upload (`PDF`, `DOCX`, `MD`, `MDX`, `TXT`) | 20 req / 60s |
+| `GET /usage/summary` | 30-day rolling tokens, estimated USD cost, latency & groundedness | 60 req / 60s |
+| `POST /evaluation/run` | Evaluate Context Recall, Citation Accuracy & Groundedness on test cases | 60 req / 60s |
+
+## Supported LLM Providers (BYOK & Local)
+
+Users can switch models dynamically in the **LLM Settings Modal** (`anthropic`, `groq`, `gemini`, `openrouter`, `openai`, `custom` Ollama/vLLM, or zero-cost `mock`). Keys remain strictly in browser `localStorage` and are never stored in PostgreSQL.
+
+## Exact Streaming Token Usage & Stage Latencies
+
+All OpenAI-compatible streaming providers request `stream_options: { include_usage: true }` via `streamOpenAICompatibleCompletion` (with automatic fallback for local endpoints that omit it) and emit an `onUsage` callback.
+
+Each assistant message persists:
+- `promptTokens`, `completionTokens`, `totalTokens`, `estimatedCostUsd`
+- `queryRewriteMs`, `retrievalMs`, `rerankMs`, `latencyMs`
+
+Every request/response across both NestJS (`:4000`) and Python FastAPI (`:8001`) carries an `X-Request-Id` correlation header.
+

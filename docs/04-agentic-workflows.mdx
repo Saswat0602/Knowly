@@ -1,0 +1,33 @@
+---
+title: Autonomous Agentic Workflows & CRAG
+description: Bounded AgentWorkflowRunner state machine with parallel tool execution, Corrective RAG evidence grading, reformulation loops, and safe math evaluation.
+section: Agentic AI
+order: 4
+readingTime: 4 min
+---
+
+# Autonomous Agentic Workflows & CRAG
+
+When `mode: "agent"` is selected in Studio or the API, `RagController` routes queries to `AgentWorkflowService` and `AgentWorkflowRunner` (`packages/ai-core/src/agents/agent-runner.ts`).
+
+## Execution State Machine
+
+1. **Plan & Decompose**: Breaks multi-part questions into targeted tool calls (`maxAgentSteps`, default `3`, max `6`).
+2. **Parallel Tool Execution**: Runs selected tools concurrently and streams real-time `agent_step` SSE events (`plan`, `decompose`, `tool_call`, `tool_result`, `evaluate`, `reformulate`, `synthesize`).
+3. **Corrective RAG (CRAG) Grading**: Grades retrieved evidence for sufficiency (`sufficient: boolean`, `coverageScore`). If evidence is insufficient and budget remains, reformulates search queries and retries retrieval.
+4. **Deduplicated Synthesis**: Synthesizes a final Markdown response with deduplicated `[N]` citations and optional collapsible thinking traces (`AgentTracePanel`).
+
+## Workspace-Scoped Agent Tools
+
+Defined in `apps/api/src/modules/rag/tools/knowledge-tools.factory.ts`:
+
+| Tool | Purpose | Validation |
+|---|---|---|
+| `search_knowledge_base` | Hybrid RAG + cross-encoder search scoped to KB & workspace | Zod (`query`, `topK`) |
+| `list_knowledge_documents` | Lists indexed documents, formats, and chunk counts in the active KB | Workspace org guard |
+| `read_document_chunks` | Reads sequential chunks by `documentId` (UUID) or partial `documentTitle` | Zod `.refine()` |
+| `calculate_expression` | Evaluates arithmetic expressions safely without `eval()` or `Function()` | Recursive-descent parser |
+
+> [!IMPORTANT]
+> Every tool executes strictly inside the authenticated caller's `organizationId` and active `knowledgeBaseId`, preventing cross-tenant data leakage.
+

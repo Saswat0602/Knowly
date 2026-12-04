@@ -11,7 +11,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from 'oryn-ui/select';
-import { Check, Cpu, ExternalLink, Eye, EyeOff, Key, ShieldCheck, Sliders } from 'lucide-react';
+import { Check, Cpu, ExternalLink, Eye, EyeOff, Key, ShieldCheck } from 'lucide-react';
 import { formatActiveModelDisplay, PROVIDER_OPTIONS } from './studio-config';
 
 interface LlmSettingsModalProps {

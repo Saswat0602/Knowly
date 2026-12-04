@@ -8,6 +8,7 @@ import {
 } from '@knowly/shared';
 import { STORAGE_SERVICE, IStorageService } from '../storage/storage.interface';
 import { VectorStoreService } from '../rag/vector-store.service';
+import { RagCacheService } from '../rag/rag-cache.service';
 
 @Injectable()
 export class KnowledgeBaseService {
@@ -17,6 +18,7 @@ export class KnowledgeBaseService {
     private readonly prisma: PrismaService,
     @Inject(STORAGE_SERVICE) private readonly storageService: IStorageService,
     private readonly vectorStore: VectorStoreService,
+    private readonly ragCache: RagCacheService,
   ) {}
 
   async ensureOrganization(organizationId?: string): Promise<string> {
@@ -141,6 +143,7 @@ export class KnowledgeBaseService {
 
     // 3. Delete KB in PostgreSQL (cascades to documents & chunks)
     await this.prisma.knowledgeBase.delete({ where: { id } });
+    await this.ragCache.invalidateKnowledgeBase(id);
 
     this.logger.log(`Knowledge base deleted: ${id} (${docs.length} document files removed)`);
     return { success: true, id };

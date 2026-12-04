@@ -104,6 +104,7 @@ export interface ChunkMetadata {
   endChar?: number;
   tokenCount: number;
   headingPath?: string[];
+  parentContent?: string;
 }
 
 export interface DocumentChunkDTO {
@@ -270,6 +271,7 @@ export interface RagQueryResponseDTO {
   tokensUsed?: TokenUsageDTO;
   estimatedCostUsd?: number;
   stageLatencies?: StageLatenciesDTO;
+  cacheHit?: 'exact' | 'semantic';
   knowledgeBaseId: string;
 }
 
@@ -280,6 +282,7 @@ export type RagStreamEvent =
       rewrittenQuery?: string;
       executionMode?: RagExecutionMode;
       modelUsed?: string;
+      cacheHit?: 'exact' | 'semantic';
     }
   | { type: 'agent_step'; step: AgentStepDTO }
   | { type: 'token'; token: string }
@@ -294,6 +297,7 @@ export type RagStreamEvent =
       tokensUsed?: TokenUsageDTO;
       estimatedCostUsd?: number;
       stageLatencies?: StageLatenciesDTO;
+      cacheHit?: 'exact' | 'semantic';
     }
   | { type: 'error'; message: string };
 

@@ -236,6 +236,30 @@ function renderMarkdownBlocks(
         quoteLines.push((lines[i] ?? '').trim().slice(2));
         i += 1;
       }
+      const alertMatch = quoteLines[0]?.match(/^\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]$/i);
+      if (alertMatch?.[1]) {
+        const kind = alertMatch[1].toUpperCase();
+        const body = quoteLines.slice(1).join(' ');
+        const colorCls =
+          kind === 'TIP'
+            ? 'border-emerald-500/40 bg-emerald-500/[0.06] text-emerald-200'
+            : kind === 'IMPORTANT'
+              ? 'border-sky-500/40 bg-sky-500/[0.06] text-sky-200'
+              : kind === 'WARNING' || kind === 'CAUTION'
+                ? 'border-amber-500/40 bg-amber-500/[0.06] text-amber-200'
+                : 'border-zinc-600/60 bg-white/[0.03] text-zinc-200';
+        nodes.push(
+          <div key={`alert-${i}`} className={`my-2.5 px-3.5 py-2.5 rounded-xl border-l-2 ${colorCls} text-sm space-y-1`}>
+            <div className="text-[11px] font-mono font-semibold uppercase tracking-wider opacity-80">
+              {kind}
+            </div>
+            <div className="leading-relaxed">
+              {renderInlineWithCitations(body, citations, activeCitation, onSelectCitation)}
+            </div>
+          </div>,
+        );
+        continue;
+      }
       nodes.push(
         <blockquote
           key={`q-${i}`}

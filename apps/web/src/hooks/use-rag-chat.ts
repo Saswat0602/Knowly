@@ -239,6 +239,7 @@ export function useRagChat(onCitationsReceived?: (citations: RagCitationDTO[]) =
                     tokensUsed: meta?.tokensUsed,
                     estimatedCostUsd: meta?.estimatedCostUsd,
                     stageLatencies: meta?.stageLatencies,
+                    cacheHit: meta?.cacheHit,
                     isStreaming: false,
                   }
                 : msg,

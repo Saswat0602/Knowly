@@ -10,6 +10,7 @@ import { Queue } from 'bullmq';
 import { PrismaService } from '../prisma/prisma.service';
 import { STORAGE_SERVICE, IStorageService } from '../storage/storage.interface';
 import { VectorStoreService } from '../rag/vector-store.service';
+import { RagCacheService } from '../rag/rag-cache.service';
 import {
   DocumentDTO,
   DocumentFormat,
@@ -34,6 +35,7 @@ export class DocumentService {
     @InjectQueue(QueueName.DOCUMENT_INGESTION)
     private readonly ingestionQueue: Queue<DocumentIngestionJobData>,
     private readonly vectorStore: VectorStoreService,
+    private readonly ragCache: RagCacheService,
   ) {}
 
   async upload(
@@ -64,7 +66,7 @@ export class DocumentService {
       if (ext === 'pdf') detectedFormat = DocumentFormat.PDF;
       else if (ext === 'docx') detectedFormat = DocumentFormat.DOCX;
       else if (ext === 'txt') detectedFormat = DocumentFormat.TXT;
-      else if (ext === 'md') detectedFormat = DocumentFormat.MARKDOWN;
+      else if (ext === 'md' || ext === 'mdx') detectedFormat = DocumentFormat.MARKDOWN;
       else {
         throw new BadRequestException(
           `Unsupported file type '${file.mimetype}'. Supported formats: PDF, DOCX, TXT, Markdown`,
@@ -130,6 +132,7 @@ export class DocumentService {
       };
 
       await this.enqueueIngestionJob(jobData);
+      await this.ragCache.invalidateKnowledgeBase(doc.knowledgeBaseId);
     } catch (err) {
       this.logger.error(
         `Failed to enqueue ingestion job for document ${doc.id}: ${err}`,
@@ -254,6 +257,7 @@ export class DocumentService {
       format: doc.format as DocumentFormat,
       originalFilename: meta.originalFilename || doc.title,
     });
+    await this.ragCache.invalidateKnowledgeBase(doc.knowledgeBaseId);
 
     return this.mapToDTO(updated, updated._count.chunks);
   }
@@ -276,6 +280,7 @@ export class DocumentService {
 
     // Delete record from DB (cascades to chunks)
     await this.prisma.document.delete({ where: { id } });
+    await this.ragCache.invalidateKnowledgeBase(doc.knowledgeBaseId);
 
     this.logger.log(`Document deleted: ${id}`);
     return { success: true, id };

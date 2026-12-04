@@ -4,6 +4,7 @@ import { RagService } from './rag.service';
 import type { PrismaService } from '../prisma/prisma.service';
 import type { VectorStoreService } from './vector-store.service';
 import type { ConversationService } from './conversation.service';
+import type { RagCacheService } from './rag-cache.service';
 
 describe('RagService', () => {
   function createMocks() {
@@ -88,6 +89,68 @@ describe('RagService', () => {
     assert.equal(chunks.length, 1);
     assert.equal(typeof timings.retrievalMs, 'number');
     assert.equal(typeof timings.rerankMs, 'number');
+  });
+
+  it('returns semantic cache hit without re-running retrieval or LLM', async () => {
+    let searchCalled = false;
+    const { mockPrisma, mockVectorStore, mockConversations } = createMocks();
+    (mockVectorStore as unknown as { search: () => Promise<unknown[]> }).search = async () => {
+      searchCalled = true;
+      return [];
+    };
+
+    const mockCache = {
+      get: async () => ({
+        hitType: 'semantic' as const,
+        payload: {
+          answer: 'Cached semantic answer [1]',
+          citations: [],
+          groundednessScore: 0.95,
+          modelUsed: 'mock/mock-synthesizer',
+          executionMode: 'standard' as const,
+          tokensUsed: { promptTokens: 50, completionTokens: 15, totalTokens: 65, estimatedCostUsd: 0 },
+          stageLatencies: { queryRewriteMs: 0, retrievalMs: 25, rerankMs: 10, llmMs: 12 },
+        },
+      }),
+      set: async () => undefined,
+    } as unknown as RagCacheService;
+
+    const service = new RagService(mockPrisma, mockVectorStore, mockConversations, mockCache);
+    const result = await service.query(
+      {
+        knowledgeBaseId: 'kb-1',
+        query: 'How does Knowly retrieve documents?',
+      },
+      'org-1',
+      'user-1',
+    );
+
+    assert.equal(searchCalled, false);
+    assert.equal(result.cacheHit, 'semantic');
+    assert.equal(result.answer, 'Cached semantic answer [1]');
+  });
+
+  it('streamQuery captures exact provider onUsage callback tokens', async () => {
+    const { mockPrisma, mockVectorStore, mockConversations } = createMocks();
+    const service = new RagService(mockPrisma, mockVectorStore, mockConversations);
+
+    const events: Array<Record<string, unknown>> = [];
+    for await (const ev of service.streamQuery(
+      {
+        knowledgeBaseId: 'kb-1',
+        query: 'How does Knowly handle retrieval?',
+        enableQueryRewrite: false,
+      },
+      'org-1',
+      'user-1',
+    )) {
+      events.push(ev as unknown as Record<string, unknown>);
+    }
+
+    const doneEvent = events.find((e) => e.type === 'done');
+    assert.ok(doneEvent);
+    const tokens = doneEvent.tokensUsed as { totalTokens: number } | undefined;
+    assert.ok(tokens && tokens.totalTokens > 0);
   });
 });
 

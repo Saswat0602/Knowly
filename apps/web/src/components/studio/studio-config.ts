@@ -22,6 +22,7 @@ export interface StudioChatMessage {
   tokensUsed?: TokenUsageDTO;
   estimatedCostUsd?: number;
   stageLatencies?: StageLatenciesDTO;
+  cacheHit?: 'exact' | 'semantic';
   isStreaming?: boolean;
 }
 

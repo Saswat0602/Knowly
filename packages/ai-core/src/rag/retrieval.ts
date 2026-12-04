@@ -5,6 +5,7 @@ export interface RetrievedChunk {
   documentId: string;
   documentTitle?: string;
   content: string;
+  parentContent?: string;
   score: number;
   metadata: ChunkMetadata;
 }

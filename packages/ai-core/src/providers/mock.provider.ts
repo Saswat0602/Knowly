@@ -184,7 +184,7 @@ export class MockAIProvider implements ILLMProvider, IEmbeddingProvider {
 
   async *streamChatCompletion(
     messages: ChatMessage[],
-    _options?: ChatCompletionOptions,
+    options?: ChatCompletionOptions,
   ): AsyncIterable<string> {
     const systemPrompt = messages.find((m) => m.role === 'system')?.content ?? '';
     const lastMessage = messages[messages.length - 1];
@@ -195,6 +195,17 @@ export class MockAIProvider implements ILLMProvider, IEmbeddingProvider {
     for (let i = 0; i < words.length; i++) {
       const space = i < words.length - 1 ? ' ' : '';
       yield `${words[i]}${space}`;
+    }
+
+    if (options?.onUsage) {
+      const promptChars = messages.reduce((sum, m) => sum + m.content.length, 0);
+      const promptTokens = Math.max(1, Math.ceil(promptChars / 4));
+      const completionTokens = Math.max(1, Math.ceil(content.length / 4));
+      options.onUsage({
+        promptTokens,
+        completionTokens,
+        totalTokens: promptTokens + completionTokens,
+      });
     }
   }
 

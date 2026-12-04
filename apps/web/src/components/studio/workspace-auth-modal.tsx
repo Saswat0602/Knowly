@@ -4,7 +4,7 @@ import * as React from 'react';
 import { Button, Input } from '@knowly/ui';
 import { Modal } from 'oryn-ui/modal';
 import { Alert, AlertDescription } from 'oryn-ui/alert';
-import { Building2, LogOut } from 'lucide-react';
+import { LogOut } from 'lucide-react';
 import { WorkspaceProfile } from '@/hooks/use-workspace-auth';
 
 interface WorkspaceAuthModalProps {

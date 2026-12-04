@@ -310,7 +310,7 @@ export function KnowledgeSidebar({
           <input
             ref={fileInputRef}
             type="file"
-            accept=".pdf,.docx,.txt,.md,.markdown"
+            accept=".pdf,.docx,.txt,.md,.markdown,.mdx"
             className="hidden"
             onChange={(e) => void handleFileSelection(e.target.files)}
             disabled={isUploading || !selectedKbId}
@@ -323,7 +323,7 @@ export function KnowledgeSidebar({
               {isUploading ? 'Uploading & Processing...' : 'Upload or Drop Documents'}
             </div>
             <div className="text-[11px] text-zinc-500 mt-0.5">
-              PDF, DOCX, Markdown, TXT (up to 50MB)
+              PDF, DOCX, Markdown / MDX, TXT (up to 50MB)
             </div>
           </div>
         </div>

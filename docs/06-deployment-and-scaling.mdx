@@ -1,0 +1,50 @@
+---
+title: Setup, Migrations & Scaling Roadmap
+description: Local development startup, safe Prisma database migration workflow, test execution commands, and Phase 6B–6D growth roadmap.
+section: Operations
+order: 6
+readingTime: 4 min
+---
+
+# Setup, Migrations & Scaling Roadmap
+
+## Local Development Commands
+
+```bash
+# 1. Start infrastructure containers (MinIO + ChromaDB; Postgres:5433 & Redis:6379 local)
+pnpm docker:up
+
+# 2. Start all services together (web:3000, api:4000, rag-service:8001, worker)
+pnpm dev
+```
+
+## Safe Prisma Migration Workflow
+
+Always run tracked Prisma migrations from `packages/database` — never edit already-applied migration files or run unrecorded schema DDL directly against PostgreSQL:
+
+```bash
+# Create & apply development schema migrations
+pnpm --filter @knowly/database db:migrate
+
+# Apply committed migrations in staging/production
+pnpm --filter @knowly/database db:migrate:deploy
+
+# Verify zero schema drift
+pnpm --filter @knowly/database db:migrate:status
+```
+
+## Verification & Test Commands
+
+```bash
+pnpm build && pnpm typecheck && pnpm lint
+pnpm --filter=api test
+node --test packages/ai-core/dist/agents/agent-runner.test.js
+cd apps/rag-service && .venv/bin/pytest -v
+```
+
+## Next Growth Phases (from `plan/SCALE_AND_GROWTH_ROADMAP.md`)
+
+- **Phase 6B (MCP & Connectors)**: Expose Knowly as an MCP Server (`/mcp`) for Cursor/Claude/Antigravity, connect external MCP tools (GitHub, Notion, Jira), and add URL/GitHub sync connectors.
+- **Phase 6C (LangGraph & Analytics UI)**: Add LangGraph `PostgresSaver` checkpointing + HITL tool approval interrupts, plus visual `/evaluations` and `/analytics` dashboards.
+- **Phase 6D (Enterprise & Ops)**: Scoped Workspace API Keys, strict RBAC & document ACLs, AES-256-GCM server key vault, OpenTelemetry tracing, and production Dockerfiles + CI.
+

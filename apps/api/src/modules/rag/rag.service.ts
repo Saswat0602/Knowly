@@ -1,6 +1,7 @@
 import {
   Injectable,
   Logger,
+  Optional,
   BadRequestException,
   BadGatewayException,
   HttpException,
@@ -38,7 +39,9 @@ import {
 import { RagQueryDto } from './rag.dto';
 import { VectorStoreService, VectorSearchResult } from './vector-store.service';
 import { ConversationService } from './conversation.service';
+import { RagCacheService } from './rag-cache.service';
 import { estimateTokenCostUsd } from '../usage/usage.service';
+import type { TokenUsage } from '@knowly/ai-core';
 
 export interface RetrieveOptions {
   enableHybrid?: boolean;
@@ -55,6 +58,7 @@ interface RawPgChunkRow {
   content: string;
   token_count: number;
   page_number: number | null;
+  metadata: Record<string, unknown> | null;
   score: number;
 }
 
@@ -78,6 +82,7 @@ export class RagService {
     private readonly prisma: PrismaService,
     private readonly vectorStore: VectorStoreService,
     private readonly conversations: ConversationService,
+    @Optional() private readonly ragCache?: RagCacheService,
   ) {
     const openRouterApiKey = process.env.OPENROUTER_API_KEY;
     const openAiApiKey = process.env.OPENAI_API_KEY;
@@ -186,6 +191,7 @@ export class RagService {
         dc.content,
         dc.token_count,
         dc.page_number,
+        dc.metadata,
         GREATEST(0, 1 - (dc.embedding <=> ${vectorLiteral}::vector))::float AS score
       FROM document_chunks dc
       INNER JOIN documents d ON d.id = dc.document_id
@@ -201,6 +207,7 @@ export class RagService {
       content: r.content,
       score: Number(Number(r.score).toFixed(4)),
       metadata: {
+        ...(r.metadata ?? {}),
         document_id: r.document_id,
         chunk_index: r.chunk_index,
         page_number: r.page_number ?? 1,
@@ -234,6 +241,7 @@ export class RagService {
         dc.content,
         dc.token_count,
         dc.page_number,
+        dc.metadata,
         ts_rank_cd(
           to_tsvector('english', dc.content),
           plainto_tsquery('english', ${cleanQuery})
@@ -254,6 +262,7 @@ export class RagService {
         content: r.content,
         score: Number(Math.min(1, Number(r.score) / maxScore).toFixed(4)),
         metadata: {
+          ...(r.metadata ?? {}),
           document_id: r.document_id,
           chunk_index: r.chunk_index,
           page_number: r.page_number ?? 1,
@@ -282,6 +291,7 @@ export class RagService {
         dc.content,
         dc.token_count,
         dc.page_number,
+        dc.metadata,
         0.55::float AS score
       FROM document_chunks dc
       INNER JOIN documents d ON d.id = dc.document_id
@@ -296,6 +306,7 @@ export class RagService {
       content: r.content,
       score: Number(r.score),
       metadata: {
+        ...(r.metadata ?? {}),
         document_id: r.document_id,
         chunk_index: r.chunk_index,
         page_number: r.page_number ?? 1,
@@ -315,17 +326,29 @@ export class RagService {
       const pageNum = r.metadata.page_number ?? r.metadata.pageNumber;
       const tokenCount =
         r.metadata.token_count ?? r.metadata.tokenCount ?? Math.ceil(r.content.length / 4);
+      const rawParent = r.metadata.parentContent ?? r.metadata.parent_content;
+      const parentContent =
+        typeof rawParent === 'string' && rawParent.trim().length > 0 ? rawParent : undefined;
+      const rawHeading = r.metadata.headingPath ?? r.metadata.heading_path;
+      const headingPath = Array.isArray(rawHeading)
+        ? rawHeading.filter((h): h is string => typeof h === 'string')
+        : typeof rawHeading === 'string' && rawHeading.trim().length > 0
+          ? rawHeading.split(' > ').map((s) => s.trim())
+          : undefined;
 
       return {
         id: r.id,
         documentId: docId,
         documentTitle: docTitle,
         content: r.content,
+        parentContent,
         score: r.score,
         metadata: {
           chunkIndex: chunkIdx,
           pageNumber: pageNum,
           tokenCount,
+          headingPath,
+          parentContent,
         },
       };
     });
@@ -476,12 +499,16 @@ export class RagService {
   ): Promise<{
     provider: ILLMProvider;
     conversationId?: string;
+    history: ConversationHistoryTurn[];
     rewrittenQuery?: string;
     citations: RagCitationDTO[];
     messages: ChatMessage[];
     stageLatencies: StageLatenciesDTO;
+    cachedResult?: { hitType: 'exact' | 'semantic'; answer: string; citations: RagCitationDTO[]; groundednessScore: number; modelUsed: string; tokensUsed?: TokenUsageDTO; estimatedCostUsd?: number; stageLatencies?: StageLatenciesDTO };
   }> {
+    await this.verifyKnowledgeBaseAccess(dto.knowledgeBaseId, organizationId);
     const provider = this.resolveLLMProvider(dto.llmConfig);
+    const modelUsed = `${provider.providerName}/${provider.modelName}`;
 
     const { conversationId, history } = await this.conversations.resolveOrCreate({
       conversationId: dto.conversationId,
@@ -492,6 +519,33 @@ export class RagService {
       initialQuery: dto.query,
       inlineHistory: dto.history,
     });
+
+    if (history.length === 0 && this.ragCache) {
+      const cached = await this.ragCache.get({
+        knowledgeBaseId: dto.knowledgeBaseId,
+        query: dto.query,
+        topK: dto.topK,
+        minScore: dto.minScore,
+        enableHybrid: dto.enableHybrid,
+        enableReranking: dto.enableReranking,
+        documentIds: dto.documentIds,
+        modelUsed,
+      });
+      if (cached) {
+        return {
+          provider,
+          conversationId,
+          history,
+          citations: cached.payload.citations,
+          messages: [],
+          stageLatencies: cached.payload.stageLatencies ?? {},
+          cachedResult: {
+            hitType: cached.hitType,
+            ...cached.payload,
+          },
+        };
+      }
+    }
 
     const rewriteStart = Date.now();
     const { searchQuery, rewrittenQuery } = await this.resolveSearchQuery(
@@ -527,6 +581,7 @@ export class RagService {
     return {
       provider,
       conversationId,
+      history,
       rewrittenQuery,
       citations: citations as RagCitationDTO[],
       messages,
@@ -538,11 +593,23 @@ export class RagService {
     };
   }
 
-  private estimateStreamingUsage(
+  resolveStreamingUsage(
     messages: ChatMessage[],
     completionText: string,
     modelUsed: string,
+    reportedUsage?: TokenUsage,
   ): TokenUsageDTO {
+    if (reportedUsage && reportedUsage.totalTokens > 0) {
+      return {
+        ...reportedUsage,
+        estimatedCostUsd: estimateTokenCostUsd(
+          reportedUsage.promptTokens,
+          reportedUsage.completionTokens,
+          modelUsed,
+        ),
+      };
+    }
+
     const promptChars = messages.reduce((sum, m) => sum + m.content.length, 0);
     const promptTokens = Math.max(1, Math.ceil(promptChars / 4));
     const completionTokens = Math.max(1, Math.ceil(completionText.length / 4));
@@ -564,8 +631,47 @@ export class RagService {
     userId?: string,
   ): Promise<RagQueryResponseDTO> {
     const startTime = Date.now();
-    const { provider, conversationId, rewrittenQuery, citations, messages, stageLatencies } =
-      await this.prepareRagTurn(dto, organizationId, userId);
+    const {
+      provider,
+      conversationId,
+      history,
+      rewrittenQuery,
+      citations,
+      messages,
+      stageLatencies,
+      cachedResult,
+    } = await this.prepareRagTurn(dto, organizationId, userId);
+
+    if (cachedResult) {
+      const latencyMs = Date.now() - startTime;
+      await this.conversations.appendTurn({
+        conversationId,
+        userQuery: dto.query,
+        assistantAnswer: cachedResult.answer,
+        citations: cachedResult.citations,
+        modelUsed: cachedResult.modelUsed,
+        groundednessScore: cachedResult.groundednessScore,
+        latencyMs,
+        tokensUsed: cachedResult.tokensUsed,
+        estimatedCostUsd: cachedResult.estimatedCostUsd,
+        stageLatencies: cachedResult.stageLatencies,
+      });
+
+      return {
+        answer: cachedResult.answer,
+        citations: cachedResult.citations,
+        latencyMs,
+        executionMode: 'standard',
+        modelUsed: cachedResult.modelUsed,
+        conversationId,
+        groundednessScore: cachedResult.groundednessScore,
+        tokensUsed: cachedResult.tokensUsed,
+        estimatedCostUsd: cachedResult.estimatedCostUsd,
+        stageLatencies: cachedResult.stageLatencies,
+        cacheHit: cachedResult.hitType,
+        knowledgeBaseId: dto.knowledgeBaseId,
+      };
+    }
 
     try {
       const llmStart = Date.now();
@@ -585,6 +691,31 @@ export class RagService {
       );
       const tokensUsed: TokenUsageDTO = { ...completion.usage, estimatedCostUsd };
       const fullLatencies: StageLatenciesDTO = { ...stageLatencies, llmMs };
+
+      if (history.length === 0 && this.ragCache) {
+        await this.ragCache.set(
+          {
+            knowledgeBaseId: dto.knowledgeBaseId,
+            query: dto.query,
+            topK: dto.topK,
+            minScore: dto.minScore,
+            enableHybrid: dto.enableHybrid,
+            enableReranking: dto.enableReranking,
+            documentIds: dto.documentIds,
+            modelUsed,
+          },
+          {
+            answer: completion.content,
+            citations,
+            groundednessScore,
+            modelUsed,
+            executionMode: 'standard',
+            tokensUsed,
+            estimatedCostUsd,
+            stageLatencies: fullLatencies,
+          },
+        );
+      }
 
       await this.conversations.appendTurn({
         conversationId,
@@ -642,19 +773,75 @@ export class RagService {
       return;
     }
 
-    const { provider, conversationId, rewrittenQuery, citations, messages, stageLatencies } =
-      prepared;
+    const {
+      provider,
+      conversationId,
+      history,
+      rewrittenQuery,
+      citations,
+      messages,
+      stageLatencies,
+      cachedResult,
+    } = prepared;
     const modelUsed = `${provider.providerName}/${provider.modelName}`;
+
+    if (cachedResult) {
+      yield {
+        type: 'meta',
+        conversationId,
+        executionMode: 'standard',
+        modelUsed: cachedResult.modelUsed,
+        cacheHit: cachedResult.hitType,
+      };
+      yield { type: 'citations', citations: cachedResult.citations };
+
+      const chunkSize = 24;
+      for (let i = 0; i < cachedResult.answer.length; i += chunkSize) {
+        yield { type: 'token', token: cachedResult.answer.slice(i, i + chunkSize) };
+      }
+
+      const latencyMs = Date.now() - startTime;
+      await this.conversations.appendTurn({
+        conversationId,
+        userQuery: dto.query,
+        assistantAnswer: cachedResult.answer,
+        citations: cachedResult.citations,
+        modelUsed: cachedResult.modelUsed,
+        groundednessScore: cachedResult.groundednessScore,
+        latencyMs,
+        tokensUsed: cachedResult.tokensUsed,
+        estimatedCostUsd: cachedResult.estimatedCostUsd,
+        stageLatencies: cachedResult.stageLatencies,
+      });
+
+      yield {
+        type: 'done',
+        latencyMs,
+        conversationId,
+        groundednessScore: cachedResult.groundednessScore,
+        executionMode: 'standard',
+        modelUsed: cachedResult.modelUsed,
+        tokensUsed: cachedResult.tokensUsed,
+        estimatedCostUsd: cachedResult.estimatedCostUsd,
+        stageLatencies: cachedResult.stageLatencies,
+        cacheHit: cachedResult.hitType,
+      };
+      return;
+    }
 
     yield { type: 'meta', conversationId, rewrittenQuery, executionMode: 'standard', modelUsed };
     yield { type: 'citations', citations };
 
     let fullAnswer = '';
+    let reportedUsage: TokenUsage | undefined;
     const llmStart = Date.now();
     try {
       for await (const token of provider.streamChatCompletion(messages, {
         temperature: 0.2,
         maxTokens: 1000,
+        onUsage: (usage) => {
+          reportedUsage = usage;
+        },
       })) {
         fullAnswer += token;
         yield { type: 'token', token };
@@ -669,8 +856,38 @@ export class RagService {
 
     const latencyMs = Date.now() - startTime;
     const groundednessScore = computeGroundednessScore(fullAnswer, citations);
-    const tokensUsed = this.estimateStreamingUsage(messages, fullAnswer, modelUsed);
+    const tokensUsed = this.resolveStreamingUsage(
+      messages,
+      fullAnswer,
+      modelUsed,
+      reportedUsage,
+    );
     const fullLatencies: StageLatenciesDTO = { ...stageLatencies, llmMs };
+
+    if (history.length === 0 && this.ragCache) {
+      await this.ragCache.set(
+        {
+          knowledgeBaseId: dto.knowledgeBaseId,
+          query: dto.query,
+          topK: dto.topK,
+          minScore: dto.minScore,
+          enableHybrid: dto.enableHybrid,
+          enableReranking: dto.enableReranking,
+          documentIds: dto.documentIds,
+          modelUsed,
+        },
+        {
+          answer: fullAnswer,
+          citations,
+          groundednessScore,
+          modelUsed,
+          executionMode: 'standard',
+          tokensUsed,
+          estimatedCostUsd: tokensUsed.estimatedCostUsd,
+          stageLatencies: fullLatencies,
+        },
+      );
+    }
 
     await this.conversations.appendTurn({
       conversationId,
