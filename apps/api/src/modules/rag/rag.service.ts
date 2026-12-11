@@ -40,6 +40,7 @@ import { RagQueryDto } from './rag.dto';
 import { VectorStoreService, VectorSearchResult } from './vector-store.service';
 import { ConversationService } from './conversation.service';
 import { RagCacheService } from './rag-cache.service';
+import { VaultService } from '../vault/vault.service';
 import { estimateTokenCostUsd } from '../usage/usage.service';
 import type { TokenUsage } from '@knowly/ai-core';
 
@@ -84,6 +85,7 @@ export class RagService {
     private readonly vectorStore: VectorStoreService,
     private readonly conversations: ConversationService,
     @Optional() private readonly ragCache?: RagCacheService,
+    @Optional() private readonly vaultService?: VaultService,
   ) {
     const openRouterApiKey = process.env.OPENROUTER_API_KEY;
     const openAiApiKey = process.env.OPENAI_API_KEY;
@@ -142,6 +144,28 @@ export class RagService {
       `⚡ Using UI-configured LLM provider: ${customConfig.provider} (model: ${customConfig.model || 'default'})`,
     );
     return createDynamicLLMProvider(customConfig);
+  }
+
+  /**
+   * Resolves LLM provider using priority:
+   * (1) Explicit UI override -> (2) Decrypted Org Key Vault -> (3) .env / MockAIProvider.
+   */
+  async resolveWorkspaceLLMProvider(
+    customConfig?: UserLLMConfigDTO,
+    organizationId?: string,
+  ): Promise<ILLMProvider> {
+    if (customConfig?.provider) {
+      return this.resolveLLMProvider(customConfig);
+    }
+
+    if (organizationId && this.vaultService) {
+      const vaultEntry = await this.vaultService.resolveDecryptedConfig(organizationId);
+      if (vaultEntry?.llmConfig?.provider) {
+        return this.resolveLLMProvider(vaultEntry.llmConfig);
+      }
+    }
+
+    return this.llmProvider;
   }
 
   formatProviderError(providerName: string, err: unknown): string {
@@ -585,7 +609,7 @@ export class RagService {
   }> {
     const kb = await this.verifyKnowledgeBaseAccess(dto.knowledgeBaseId, organizationId);
     const temperature = kb?.defaultTemperature ?? 0.2;
-    const provider = this.resolveLLMProvider(dto.llmConfig);
+    const provider = await this.resolveWorkspaceLLMProvider(dto.llmConfig, organizationId);
     const modelUsed = `${provider.providerName}/${provider.modelName}`;
 
     const { conversationId, history } = await this.conversations.resolveOrCreate({

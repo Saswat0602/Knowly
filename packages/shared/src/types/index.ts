@@ -218,6 +218,18 @@ export interface UserLLMConfigDTO {
   baseURL?: string;
 }
 
+export interface WorkspaceProviderConfigDTO {
+  id: string;
+  organizationId: string;
+  provider: LLMProviderType;
+  model?: string;
+  baseURL?: string;
+  hasApiKey: boolean;
+  maskedApiKey?: string;
+  monthlyBudgetUsd?: number;
+  updatedAt: string;
+}
+
 export interface ConversationHistoryTurn {
   role: 'user' | 'assistant';
   content: string;

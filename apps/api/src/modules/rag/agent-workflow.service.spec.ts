@@ -27,6 +27,7 @@ describe('AgentWorkflowService', () => {
     const mockRagService = {
       verifyKnowledgeBaseAccess: async () => undefined,
       resolveLLMProvider: () => new MockAIProvider(),
+      resolveWorkspaceLLMProvider: async () => new MockAIProvider(),
       retrieveChunks: async () => [
         {
           id: 'chunk-1',
@@ -84,6 +85,7 @@ describe('AgentWorkflowService', () => {
           systemPrompt: null,
         }),
         resolveLLMProvider: () => new MockAIProvider(),
+        resolveWorkspaceLLMProvider: async () => new MockAIProvider(),
         retrieveChunks: async () => [
           {
             id: 'chunk-lg',

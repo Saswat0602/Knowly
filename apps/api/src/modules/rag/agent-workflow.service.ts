@@ -162,7 +162,7 @@ export class AgentWorkflowService implements OnModuleDestroy {
     const startTime = Date.now();
     const kb = await this.ragService.verifyKnowledgeBaseAccess(dto.knowledgeBaseId, organizationId);
     const temperature = kb?.defaultTemperature ?? 0.2;
-    const provider = this.ragService.resolveLLMProvider(dto.llmConfig);
+    const provider = await this.ragService.resolveWorkspaceLLMProvider(dto.llmConfig, organizationId);
 
     const { conversationId, history } = await this.conversations.resolveOrCreate({
       conversationId: dto.conversationId,
@@ -354,7 +354,7 @@ export class AgentWorkflowService implements OnModuleDestroy {
       const kb = await this.ragService.verifyKnowledgeBaseAccess(dto.knowledgeBaseId, organizationId);
       kbSystemPrompt = kb?.systemPrompt ?? undefined;
       temperature = kb?.defaultTemperature ?? 0.2;
-      provider = this.ragService.resolveLLMProvider(dto.llmConfig);
+      provider = await this.ragService.resolveWorkspaceLLMProvider(dto.llmConfig, organizationId);
       const resolved = await this.conversations.resolveOrCreate({
         conversationId: dto.conversationId,
         persistConversation: dto.persistConversation,
@@ -498,7 +498,7 @@ export class AgentWorkflowService implements OnModuleDestroy {
     try {
       const kb = await this.ragService.verifyKnowledgeBaseAccess(dto.knowledgeBaseId, organizationId);
       temperature = kb?.defaultTemperature ?? 0.2;
-      provider = this.ragService.resolveLLMProvider(dto.llmConfig);
+      provider = await this.ragService.resolveWorkspaceLLMProvider(dto.llmConfig, organizationId);
     } catch (prepErr) {
       yield {
         type: 'error',

@@ -20,6 +20,7 @@ model Organization {
   mcpConnections McpServerConnection[]
   dataConnectors DataConnector[]
   evaluationRuns EvaluationRun[]
+  providerConfig WorkspaceProviderConfig?
   createdAt      DateTime              @default(now()) @map("created_at")
   updatedAt      DateTime              @updatedAt @map("updated_at")
 
@@ -227,5 +228,23 @@ model EvaluationRun {
   @@index([organizationId, createdAt])
   @@index([knowledgeBaseId, createdAt])
   @@map("evaluation_runs")
+}
+
+model WorkspaceProviderConfig {
+  id               String       @id @default(uuid())
+  organizationId   String       @unique @map("organization_id")
+  organization     Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  provider         String
+  model            String?
+  baseURL          String?      @map("base_url")
+  encryptedApiKey  String?      @db.Text @map("encrypted_api_key")
+  iv               String?
+  authTag          String?      @map("auth_tag")
+  maskedKey        String?      @map("masked_key")
+  monthlyBudgetUsd Float?       @map("monthly_budget_usd")
+  createdAt        DateTime     @default(now()) @map("created_at")
+  updatedAt        DateTime     @updatedAt @map("updated_at")
+
+  @@map("workspace_provider_configs")
 }
 

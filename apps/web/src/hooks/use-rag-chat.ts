@@ -255,7 +255,6 @@ export function useRagChat(onCitationsReceived?: (citations: RagCitationDTO[]) =
   const attachableLlmConfig = React.useMemo(() => {
     const shouldAttach =
       Boolean(llmConfig.apiKey?.trim()) ||
-      llmConfig.provider === 'mock' ||
       (llmConfig.provider === 'custom' && Boolean(llmConfig.baseURL?.trim()));
     return shouldAttach ? llmConfig : undefined;
   }, [llmConfig]);

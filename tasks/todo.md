@@ -204,12 +204,12 @@
 ## Task 6D-3: AES-256-GCM Encrypted Workspace Key Vault
 **Description:** Store organization-wide LLM provider API keys encrypted with AES-256-GCM in PostgreSQL (`WorkspaceProviderConfig`) so workspace members do not have to configure personal `localStorage` keys.
 **Acceptance criteria:**
-- [ ] `CryptoVaultService` encrypts/decrypts secrets using `VAULT_ENCRYPTION_KEY` (fails loudly if missing in `NODE_ENV=production`) and never returns plaintext keys in GET responses.
-- [ ] `GET/PUT/DELETE /api/v1/vault/provider` (`OWNER`/`ADMIN` only) manages org provider keys, returning masked key suffixes (`sk-...9a2f`).
-- [ ] `RagService.resolveLLMProvider()` falls back cleanly: UI override → decrypted Org Vault → env / `MockAIProvider`.
+- [x] `CryptoVaultService` encrypts/decrypts secrets using `VAULT_ENCRYPTION_KEY` (fails loudly if missing in `NODE_ENV=production`) and never returns plaintext keys in GET responses.
+- [x] `GET/PUT/DELETE /api/v1/vault/provider` (`OWNER`/`ADMIN` only) manages org provider keys, returning masked key suffixes (`sk-...9a2f`).
+- [x] `RagService.resolveLLMProvider()` falls back cleanly: UI override → decrypted Org Vault → env / `MockAIProvider`.
 **Verification:**
-- [ ] Tests pass: `pnpm --filter=api test` (`crypto-vault.service.spec.ts`)
-- [ ] Build succeeds: `pnpm build && pnpm typecheck`
+- [x] Tests pass: `pnpm --filter=api test` (`crypto-vault.service.spec.ts`)
+- [x] Build succeeds: `pnpm build && pnpm typecheck`
 **Dependencies:** Task 6D-1
 **Files likely touched:**
 - `packages/database/prisma/schema.prisma`

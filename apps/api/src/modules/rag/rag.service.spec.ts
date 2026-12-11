@@ -5,6 +5,7 @@ import type { PrismaService } from '../prisma/prisma.service';
 import type { VectorStoreService } from './vector-store.service';
 import type { ConversationService } from './conversation.service';
 import type { RagCacheService } from './rag-cache.service';
+import type { VaultService } from '../vault/vault.service';
 
 describe('RagService', () => {
   function createMocks() {
@@ -187,8 +188,9 @@ describe('RagService', () => {
       },
       embed: async () => [],
     };
-    (service as unknown as { resolveLLMProvider: () => unknown }).resolveLLMProvider = () =>
-      fakeProvider;
+    (
+      service as unknown as { resolveWorkspaceLLMProvider: () => Promise<unknown> }
+    ).resolveWorkspaceLLMProvider = async () => fakeProvider;
 
     const result = await service.query(
       {
@@ -274,6 +276,38 @@ describe('RagService', () => {
     });
     assert.equal(adminChunks.length, 1);
     assert.deepEqual(passedDocIdsToSearch, ['doc-secret']);
+  });
+
+  it('resolveWorkspaceLLMProvider falls back to decrypted Org Vault when customConfig is omitted', async () => {
+    const { mockPrisma, mockVectorStore, mockConversations } = createMocks();
+    const mockVault = {
+      resolveDecryptedConfig: async (orgId?: string) =>
+        orgId === 'org-vault'
+          ? {
+              llmConfig: {
+                provider: 'openai' as const,
+                apiKey: 'sk-vault-test-key-12345',
+                model: 'gpt-4o-mini',
+              },
+              monthlyBudgetUsd: 50,
+            }
+          : null,
+    } as unknown as VaultService;
+
+    const service = new RagService(
+      mockPrisma,
+      mockVectorStore,
+      mockConversations,
+      undefined,
+      mockVault,
+    );
+
+    const provider = await service.resolveWorkspaceLLMProvider(undefined, 'org-vault');
+    assert.equal(provider.providerName, 'openai');
+    assert.equal(provider.modelName, 'gpt-4o-mini');
+
+    const fallbackProvider = await service.resolveWorkspaceLLMProvider(undefined, 'org-plain');
+    assert.equal(fallbackProvider.providerName, 'mock');
   });
 });
 
