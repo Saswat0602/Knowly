@@ -43,7 +43,11 @@ export function LlmSettingsModal({
   }, [isOpen, config]);
 
   const activeProvider = PROVIDER_OPTIONS.find((p) => p.id === draft.provider);
-  const isPresetModel = activeProvider?.models.some((m) => m.id === draft.model);
+  const selectedPresetModel = activeProvider?.models.find((m) => m.id === draft.model);
+  const isPresetModel = Boolean(selectedPresetModel);
+  const modelSelectDisplay = selectedPresetModel
+    ? `${selectedPresetModel.name} (${selectedPresetModel.id})`
+    : 'Custom Model ID (enter below)...';
   const preview = formatActiveModelDisplay(draft);
 
   const handleSelectProvider = (providerId: UserLLMConfigDTO['provider']) => {
@@ -73,9 +77,9 @@ export function LlmSettingsModal({
       className="max-h-[90vh] overflow-y-auto rounded-2xl"
     >
       <form onSubmit={handleSubmit} className="space-y-5">
-        <div className="p-3.5 rounded-xl bg-[#0B0D13] border border-zinc-800 flex items-center justify-between gap-3">
+        <div className="p-3.5 rounded-xl bg-[#0B0D13] flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="h-8 w-8 rounded-lg bg-zinc-800/90 border border-zinc-700 flex items-center justify-center text-emerald-400 shrink-0">
+            <div className="h-8 w-8 rounded-lg bg-white/[0.05] flex items-center justify-center text-emerald-400 shrink-0">
               <Cpu className="h-4 w-4" />
             </div>
             <div className="min-w-0">
@@ -113,10 +117,10 @@ export function LlmSettingsModal({
                   key={provider.id}
                   type="button"
                   onClick={() => handleSelectProvider(provider.id)}
-                  className={`p-3 rounded-xl border text-left transition-all cursor-pointer flex flex-col justify-between gap-1 ${
+                  className={`p-3 rounded-xl text-left transition-all cursor-pointer flex flex-col justify-between gap-1 ${
                     isSelected
-                      ? 'bg-zinc-800 border-zinc-400/70 text-white shadow-sm'
-                      : 'bg-[#0B0D13] border-zinc-800 text-zinc-300 hover:text-white hover:border-zinc-700 hover:bg-zinc-900/70'
+                      ? 'bg-white/[0.1] ring-1 ring-white/25 text-white shadow-sm'
+                      : 'bg-[#0B0D13] text-zinc-300 hover:text-white hover:bg-white/[0.05]'
                   }`}
                 >
                   <div className="flex items-center justify-between gap-1">
@@ -170,13 +174,18 @@ export function LlmSettingsModal({
         )}
 
         <div className="space-y-2">
-          <label className="block text-xs font-medium text-zinc-300">Model Selection</label>
+          <label htmlFor="llm-model-select" className="block text-xs font-medium text-zinc-300">
+            Model Selection
+          </label>
           <Select
             value={isPresetModel ? draft.model || '' : 'custom'}
             onValueChange={(val) => setDraft({ ...draft, model: val })}
           >
-            <SelectTrigger className="h-9 bg-[#0A0C12] border-zinc-700/80 text-zinc-100 text-xs rounded-lg">
-              <SelectValue placeholder="Choose a model..." />
+            <SelectTrigger
+              id="llm-model-select"
+              className="h-10 bg-[#0A0C12] border-zinc-700/70 text-zinc-100 text-xs rounded-lg"
+            >
+              <SelectValue placeholder="Choose a model...">{modelSelectDisplay}</SelectValue>
             </SelectTrigger>
             <SelectContent className="bg-[#12151E] border-zinc-700/80 text-zinc-100">
               {activeProvider?.models.map((m) => (
@@ -220,14 +229,14 @@ export function LlmSettingsModal({
           />
         )}
 
-        <div className="p-3 rounded-xl bg-zinc-900/60 border border-zinc-800 text-xs text-zinc-300 flex items-start gap-2.5">
+        <div className="p-3.5 rounded-xl bg-white/[0.03] text-xs text-zinc-300 flex items-start gap-2.5">
           <ShieldCheck className="h-4 w-4 text-emerald-400 shrink-0 mt-0.5" />
           <p className="text-[11px] text-zinc-400 leading-relaxed">
             Keys remain strictly in your browser&apos;s <span className="font-mono text-zinc-300">localStorage</span> and are forwarded only on active query streams—never saved in PostgreSQL.
           </p>
         </div>
 
-        <div className="pt-3 flex items-center justify-between border-t border-zinc-800">
+        <div className="pt-3 flex items-center justify-between border-t border-white/[0.06]">
           <button
             type="button"
             onClick={onReset}
@@ -235,11 +244,11 @@ export function LlmSettingsModal({
           >
             Reset to Local Mock
           </button>
-          <div className="flex items-center gap-2">
-            <Button type="button" variant="outline" size="sm" onClick={onClose}>
+          <div className="flex items-center gap-2.5">
+            <Button type="button" variant="outline" size="md" className="h-9" onClick={onClose}>
               Cancel
             </Button>
-            <Button type="submit" variant="primary" size="sm">
+            <Button type="submit" variant="primary" size="md" className="h-9">
               Save &amp; Apply
             </Button>
           </div>

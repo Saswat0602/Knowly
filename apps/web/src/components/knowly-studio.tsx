@@ -1,84 +1,128 @@
 'use client';
 
 import * as React from 'react';
-import { KnowledgeBaseDTO, RagCitationDTO, UsageSummaryDTO, UserLLMConfigDTO } from '@knowly/shared';
-import { CheckCircle2 } from 'lucide-react';
-import { fetchUsageSummary } from '@/lib/api-client';
+import Link from 'next/link';
+import { KnowledgeBaseDTO, RagCitationDTO, UserLLMConfigDTO } from '@knowly/shared';
+import { Button } from '@knowly/ui';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from 'oryn-ui/select';
+import {
+  BookOpen,
+  CheckCircle2,
+  Cpu,
+  FolderOpen,
+  MessageSquare,
+  MessageSquarePlus,
+  Trash2,
+} from 'lucide-react';
 import { useKnowledgeBases } from '@/hooks/use-knowledge-bases';
 import { useWorkspaceAuth } from '@/hooks/use-workspace-auth';
 import { useRagChat } from '@/hooks/use-rag-chat';
-import { StudioHeader } from './studio/studio-header';
-import { KnowledgeSidebar } from './studio/knowledge-sidebar';
+import { AppShell } from './layout/app-shell';
 import { RagChatPanel } from './studio/rag-chat-panel';
 import { SourceInspector } from './studio/source-inspector';
 import { LlmSettingsModal } from './studio/llm-settings-modal';
 import { WorkspaceAuthModal } from './studio/workspace-auth-modal';
-import { IntegrationsModal } from './studio/integrations-modal';
+import { ConfirmDeleteDialog } from './studio/confirm-delete-dialog';
 
 interface KnowlyStudioProps {
   initialKbs: KnowledgeBaseDTO[];
-  apiOnline?: boolean;
+  initialSelectedKbId?: string;
 }
 
 /**
- * Top-level Knowly Studio orchestrator composing workspace auth,
- * knowledge base management, multi-turn hybrid RAG chat, and source inspection.
+ * Focused conversational workspace combining unified AppShell navigation,
+ * active KB selection, recent threads, streaming RAG/Agent chat, and on-demand source inspection.
  */
-export function KnowlyStudio({ initialKbs }: KnowlyStudioProps) {
-  const [showInspector, setShowInspector] = React.useState(true);
+export function KnowlyStudio({ initialKbs, initialSelectedKbId }: KnowlyStudioProps) {
+  const [showInspector, setShowInspector] = React.useState(false);
   const [activeCitation, setActiveCitation] = React.useState<RagCitationDTO | null>(null);
   const [showSettingsModal, setShowSettingsModal] = React.useState(false);
   const [showAuthModal, setShowAuthModal] = React.useState(false);
-  const [showIntegrationsModal, setShowIntegrationsModal] = React.useState(false);
   const [toastMessage, setToastMessage] = React.useState<string | null>(null);
-  const [usageSummary, setUsageSummary] = React.useState<UsageSummaryDTO | null>(null);
+  const [confirmDeleteConvId, setConfirmDeleteConvId] = React.useState<string | null>(null);
 
   const showToast = React.useCallback((message: string) => {
     setToastMessage(message);
     setTimeout(() => setToastMessage(null), 3000);
   }, []);
 
-  const kbState = useKnowledgeBases(initialKbs);
+  const kbState = useKnowledgeBases(initialKbs, initialSelectedKbId);
+  const {
+    kbs,
+    selectedKbId,
+    setSelectedKbId,
+    documents,
+    selectedDocId,
+    selectedDocChunks,
+    isLoadingChunks,
+    scopedDocIds,
+    clearDocScope,
+    clearInspectedDoc,
+    reloadKnowledgeBases,
+  } = kbState;
 
   const handleCitationsReceived = React.useCallback(
     (citations: RagCitationDTO[]) => {
-      setActiveCitation(citations[0]);
-      kbState.clearInspectedDoc();
-      setShowInspector(true);
+      setActiveCitation(citations[0] ?? null);
+      clearInspectedDoc();
     },
-    [kbState.clearInspectedDoc],
+    [clearInspectedDoc],
   );
 
   const ragState = useRagChat(handleCitationsReceived);
+  const {
+    messages,
+    conversations,
+    activeConversationId,
+    isStreaming,
+    executionMode,
+    durableAgent,
+    topK,
+    enableHybrid,
+    llmConfig,
+    setExecutionMode,
+    setDurableAgent,
+    setTopK,
+    setEnableHybrid,
+    loadConversations,
+    selectConversation,
+    removeConversation,
+    startNewChat,
+    saveLlmConfig,
+    resetLlmConfig,
+    sendQuery,
+    resolveToolApproval,
+  } = ragState;
 
   React.useEffect(() => {
-    ragState.startNewChat();
+    startNewChat();
     setActiveCitation(null);
-    if (kbState.selectedKbId) {
-      void ragState.loadConversations(kbState.selectedKbId);
-      void fetchUsageSummary(kbState.selectedKbId).then(setUsageSummary);
+    if (selectedKbId) {
+      void loadConversations(selectedKbId);
     }
-  }, [kbState.selectedKbId, ragState.loadConversations, ragState.startNewChat]);
-
-  React.useEffect(() => {
-    if (!ragState.isStreaming && kbState.selectedKbId && ragState.messages.length > 0) {
-      void fetchUsageSummary(kbState.selectedKbId).then(setUsageSummary);
-    }
-  }, [ragState.isStreaming, kbState.selectedKbId, ragState.messages.length]);
+  }, [selectedKbId, loadConversations, startNewChat]);
 
   const handleSessionChange = React.useCallback(async () => {
-    await kbState.reloadKnowledgeBases();
-    ragState.startNewChat();
+    await reloadKnowledgeBases();
+    startNewChat();
     setActiveCitation(null);
-  }, [kbState.reloadKnowledgeBases, ragState.startNewChat]);
+  }, [reloadKnowledgeBases, startNewChat]);
 
   const authState = useWorkspaceAuth(handleSessionChange);
 
-  const activeKb = kbState.kbs.find((k) => k.id === kbState.selectedKbId);
-  const totalChunks = kbState.documents.reduce((acc, d) => acc + (d.chunkCount || 0), 0);
+  const activeKb = kbs.find((k) => k.id === selectedKbId);
+  const activeKbLabel = activeKb
+    ? `${activeKb.name} (${activeKb.documentCount ?? documents.length} docs)`
+    : 'Select Knowledge Base';
 
   const handleSaveLlmConfig = (nextConfig: UserLLMConfigDTO) => {
-    const saved = ragState.saveLlmConfig(nextConfig);
+    const saved = saveLlmConfig(nextConfig);
     showToast(
       saved
         ? `Saved: ${nextConfig.provider.toUpperCase()} (${nextConfig.model || 'default'})`
@@ -88,107 +132,206 @@ export function KnowlyStudio({ initialKbs }: KnowlyStudioProps) {
   };
 
   const handleResetLlmConfig = () => {
-    ragState.resetLlmConfig();
+    resetLlmConfig();
     showToast('Reset to Local Mock Synthesizer');
     setShowSettingsModal(false);
   };
 
-  const handleDeleteKb = async () => {
-    const ok = await kbState.removeKb();
-    if (ok) {
-      ragState.startNewChat();
-      setActiveCitation(null);
-    }
-    return ok;
-  };
-
-  const handleInspectDoc = (docId: string) => {
-    setActiveCitation(null);
-    setShowInspector(true);
-    void kbState.inspectDoc(docId);
-  };
-
   const handleSelectCitation = (citation: RagCitationDTO) => {
     setActiveCitation(citation);
-    kbState.clearInspectedDoc();
+    clearInspectedDoc();
     setShowInspector(true);
   };
 
+  const conversationSidebar = (
+    <div className="flex flex-col flex-1 min-h-0 px-3 py-3 space-y-2.5">
+      <Button
+        type="button"
+        variant="secondary"
+        size="md"
+        className="w-full h-9 justify-start gap-2 bg-white/[0.06] hover:bg-white/[0.1] border-0 text-xs font-medium text-white shrink-0"
+        onClick={() => {
+          startNewChat();
+          setActiveCitation(null);
+        }}
+      >
+        <MessageSquarePlus className="h-3.5 w-3.5 text-emerald-400" />
+        <span>New Chat</span>
+      </Button>
+
+      <div className="text-[11px] font-medium text-zinc-500 px-1 pt-1">
+        Recent Conversations
+      </div>
+
+      <div className="flex-1 overflow-y-auto space-y-1 pr-0.5">
+        {conversations.length === 0 ? (
+          <p className="text-[11px] text-zinc-500 px-2 py-2">
+            No saved threads in this Knowledge Base yet.
+          </p>
+        ) : (
+          conversations.map((conv) => {
+            const isActive = activeConversationId === conv.id;
+            return (
+              <div
+                key={conv.id}
+                className={`group flex items-center justify-between gap-1.5 rounded-lg px-2.5 py-2 text-xs transition-colors ${
+                  isActive
+                    ? 'bg-white/[0.09] text-white'
+                    : 'text-zinc-400 hover:bg-white/[0.04] hover:text-zinc-100'
+                }`}
+              >
+                <button
+                  type="button"
+                  onClick={() => void selectConversation(conv.id)}
+                  className="flex items-center gap-2 min-w-0 flex-1 text-left cursor-pointer"
+                >
+                  <MessageSquare className="h-3.5 w-3.5 shrink-0 text-zinc-500" />
+                  <span className="truncate">{conv.title}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmDeleteConvId(conv.id)}
+                  className="opacity-0 group-hover:opacity-100 p-1 text-zinc-500 hover:text-rose-400 rounded transition-opacity cursor-pointer shrink-0"
+                  aria-label={`Delete ${conv.title}`}
+                  title="Delete conversation"
+                >
+                  <Trash2 className="h-3 w-3" />
+                </button>
+              </div>
+            );
+          })
+        )}
+      </div>
+    </div>
+  );
+
+  const headerLeft = (
+    <div className="flex items-center gap-2 ml-1">
+      <Select value={selectedKbId} onValueChange={setSelectedKbId}>
+        <SelectTrigger
+          className="h-9 min-w-[200px] max-w-[260px] bg-white/[0.05] border-0 text-zinc-100 text-xs font-medium rounded-lg px-3 hover:bg-white/[0.08]"
+          aria-label="Active Knowledge Base"
+        >
+          <SelectValue placeholder="Select Knowledge Base">{activeKbLabel}</SelectValue>
+        </SelectTrigger>
+        <SelectContent className="bg-[#151823] border-white/[0.08] text-zinc-100">
+          {kbs.length === 0 ? (
+            <SelectItem value="__empty__" disabled>
+              No Knowledge Bases yet
+            </SelectItem>
+          ) : (
+            kbs.map((kb) => (
+              <SelectItem
+                key={kb.id}
+                value={kb.id}
+                className="text-xs focus:bg-white/[0.08] focus:text-white"
+              >
+                {kb.name} ({kb.documentCount} docs)
+              </SelectItem>
+            ))
+          )}
+        </SelectContent>
+      </Select>
+
+      <Link
+        href={selectedKbId ? `/knowledge?kbId=${encodeURIComponent(selectedKbId)}` : '/knowledge'}
+        className="hidden sm:inline-flex h-9 items-center gap-1.5 px-3 rounded-lg bg-white/[0.04] hover:bg-white/[0.08] text-xs text-zinc-300 hover:text-white transition-colors"
+        title="Upload documents, edit persona, or manage sharing"
+      >
+        <FolderOpen className="h-3.5 w-3.5 text-zinc-400" />
+        <span>Manage Docs</span>
+      </Link>
+    </div>
+  );
+
+  const headerRight = (
+    <>
+      <div
+        className="inline-flex items-center rounded-lg bg-white/[0.04] p-1 gap-1"
+        role="group"
+        aria-label="Execution mode"
+      >
+        <button
+          type="button"
+          onClick={() => setExecutionMode('standard')}
+          className={`h-7 px-3 rounded-md text-xs font-medium transition-colors cursor-pointer ${
+            executionMode === 'standard'
+              ? 'bg-white/[0.12] text-white'
+              : 'text-zinc-400 hover:text-zinc-200'
+          }`}
+        >
+          Standard
+        </button>
+        <button
+          type="button"
+          onClick={() => setExecutionMode('agent')}
+          className={`h-7 inline-flex items-center gap-1.5 px-3 rounded-md text-xs font-medium transition-colors cursor-pointer ${
+            executionMode === 'agent'
+              ? 'bg-emerald-500/20 text-emerald-300'
+              : 'text-zinc-400 hover:text-zinc-200'
+          }`}
+        >
+          <Cpu className="h-3.5 w-3.5" />
+          <span>Agentic</span>
+        </button>
+      </div>
+
+      <Button
+        type="button"
+        variant="ghost"
+        size="md"
+        onClick={() => setShowInspector((prev) => !prev)}
+        className={`h-9 px-3 text-xs gap-2 ${
+          showInspector
+            ? 'bg-white/[0.1] text-white'
+            : 'bg-white/[0.04] text-zinc-300 hover:text-white hover:bg-white/[0.08]'
+        }`}
+      >
+        <BookOpen className="h-3.5 w-3.5 text-zinc-400" />
+        <span>Sources</span>
+        {activeCitation && (
+          <span className="h-2 w-2 rounded-full bg-emerald-400 shrink-0" />
+        )}
+      </Button>
+    </>
+  );
+
   return (
-    <div className="flex flex-col h-screen w-full bg-[#090A0F] overflow-hidden">
-      <StudioHeader
-        activeKb={activeKb}
-        documentCount={kbState.documents.length}
-        totalChunks={totalChunks}
+    <>
+      <AppShell
+        title="Chat"
+        fullHeight
+        headerLeft={headerLeft}
+        headerRight={headerRight}
+        sidebarSlot={conversationSidebar}
         authProfile={authState.authProfile}
-        llmConfig={ragState.llmConfig}
-        usageSummary={usageSummary}
-        showInspector={showInspector}
-        activeCitation={activeCitation}
+        llmConfig={llmConfig}
         onOpenAuth={() => {
           authState.setAuthError(null);
           setShowAuthModal(true);
         }}
         onOpenSettings={() => setShowSettingsModal(true)}
-        onOpenIntegrations={() => setShowIntegrationsModal(true)}
-        onToggleInspector={() => setShowInspector(!showInspector)}
-      />
-
-      <div className="flex-1 flex overflow-hidden">
-        <KnowledgeSidebar
-          kbs={kbState.kbs}
-          selectedKbId={kbState.selectedKbId}
-          activeKb={activeKb}
-          documents={kbState.documents}
-          isLoadingDocs={kbState.isLoadingDocs}
-          selectedDocId={kbState.selectedDocId}
-          scopedDocIds={kbState.scopedDocIds}
-          isUploading={kbState.isUploading}
-          uploadStatus={kbState.uploadStatus}
-          onSelectKb={kbState.setSelectedKbId}
-          onCreateKb={kbState.createKb}
-          onUpdateKb={kbState.updateKb}
-          onDeleteKb={handleDeleteKb}
-          onUploadFile={kbState.uploadFile}
-          onRefreshDocs={() => kbState.selectedKbId && void kbState.loadDocuments(kbState.selectedKbId)}
-          onInspectDoc={handleInspectDoc}
-          onToggleDocScope={kbState.toggleDocScope}
-          onClearDocScope={kbState.clearDocScope}
-          onRetryDoc={(docId) => void kbState.retryDoc(docId)}
-          onDeleteDoc={kbState.removeDoc}
-          onGenerateShareToken={kbState.generateShareToken}
-          onRevokeShareToken={kbState.revokeShareToken}
-        />
-
+      >
         <RagChatPanel
           activeKb={activeKb}
-          selectedKbId={kbState.selectedKbId}
-          scopedDocCount={kbState.scopedDocIds.length}
-          messages={ragState.messages}
-          conversations={ragState.conversations}
-          activeConversationId={ragState.activeConversationId}
-          isStreaming={ragState.isStreaming}
-          executionMode={ragState.executionMode}
-          durableAgent={ragState.durableAgent}
-          topK={ragState.topK}
-          enableHybrid={ragState.enableHybrid}
-          llmConfig={ragState.llmConfig}
+          selectedKbId={selectedKbId}
+          scopedDocCount={scopedDocIds.length}
+          messages={messages}
+          isStreaming={isStreaming}
+          executionMode={executionMode}
+          durableAgent={durableAgent}
+          topK={topK}
+          enableHybrid={enableHybrid}
+          llmConfig={llmConfig}
           activeCitation={activeCitation}
-          onChangeExecutionMode={ragState.setExecutionMode}
-          onToggleDurableAgent={() => ragState.setDurableAgent(!ragState.durableAgent)}
-          onChangeTopK={ragState.setTopK}
-          onToggleHybrid={() => ragState.setEnableHybrid(!ragState.enableHybrid)}
-          onClearDocScope={kbState.clearDocScope}
-          onSelectConversation={(id) => void ragState.selectConversation(id)}
-          onDeleteConversation={(id) => void ragState.removeConversation(id)}
-          onNewChat={() => {
-            ragState.startNewChat();
-            setActiveCitation(null);
-          }}
+          onToggleDurableAgent={() => setDurableAgent(!durableAgent)}
+          onChangeTopK={setTopK}
+          onToggleHybrid={() => setEnableHybrid(!enableHybrid)}
+          onClearDocScope={clearDocScope}
           onOpenSettings={() => setShowSettingsModal(true)}
-          onSendQuery={(q) => ragState.sendQuery(kbState.selectedKbId, q, kbState.scopedDocIds)}
+          onSendQuery={(q) => sendQuery(selectedKbId, q, scopedDocIds)}
           onResolveApproval={(messageId, approved) =>
-            ragState.resolveToolApproval(kbState.selectedKbId, messageId, approved)
+            resolveToolApproval(selectedKbId, messageId, approved)
           }
           onSelectCitation={handleSelectCitation}
         />
@@ -196,17 +339,17 @@ export function KnowlyStudio({ initialKbs }: KnowlyStudioProps) {
         {showInspector && (
           <SourceInspector
             activeCitation={activeCitation}
-            selectedDocId={kbState.selectedDocId}
-            selectedDocChunks={kbState.selectedDocChunks}
-            isLoadingChunks={kbState.isLoadingChunks}
-            onClearDoc={kbState.clearInspectedDoc}
+            selectedDocId={selectedDocId}
+            selectedDocChunks={selectedDocChunks}
+            isLoadingChunks={isLoadingChunks}
+            onClearDoc={clearInspectedDoc}
             onCollapse={() => setShowInspector(false)}
           />
         )}
-      </div>
+      </AppShell>
 
       {toastMessage && (
-        <div className="fixed bottom-6 right-6 z-50 flex items-center gap-2 px-4 py-2.5 rounded-lg bg-zinc-900 border border-zinc-700 text-xs text-white shadow-xl">
+        <div className="fixed bottom-6 right-6 z-50 flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#151823] text-xs text-white shadow-2xl ring-1 ring-white/[0.1]">
           <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0" />
           <span>{toastMessage}</span>
         </div>
@@ -214,7 +357,7 @@ export function KnowlyStudio({ initialKbs }: KnowlyStudioProps) {
 
       <LlmSettingsModal
         isOpen={showSettingsModal}
-        config={ragState.llmConfig}
+        config={llmConfig}
         onClose={() => setShowSettingsModal(false)}
         onSave={handleSaveLlmConfig}
         onReset={handleResetLlmConfig}
@@ -238,16 +381,19 @@ export function KnowlyStudio({ initialKbs }: KnowlyStudioProps) {
         }}
       />
 
-      <IntegrationsModal
-        isOpen={showIntegrationsModal}
-        selectedKbId={kbState.selectedKbId}
-        onClose={() => setShowIntegrationsModal(false)}
-        onDocumentsUpdated={() => {
-          if (kbState.selectedKbId) {
-            void kbState.loadDocuments(kbState.selectedKbId);
+      <ConfirmDeleteDialog
+        open={confirmDeleteConvId !== null}
+        title="Delete this conversation?"
+        description="This will permanently remove all messages and agent trace history in this conversation."
+        onOpenChange={(open) => {
+          if (!open) setConfirmDeleteConvId(null);
+        }}
+        onConfirm={() => {
+          if (confirmDeleteConvId) {
+            void removeConversation(confirmDeleteConvId);
           }
         }}
       />
-    </div>
+    </>
   );
 }

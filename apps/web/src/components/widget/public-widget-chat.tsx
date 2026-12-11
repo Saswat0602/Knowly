@@ -4,7 +4,7 @@ import * as React from 'react';
 import type { PublicWidgetInfoDTO, RagCitationDTO } from '@knowly/shared';
 import { Button } from '@knowly/ui';
 import { BookOpen, Send, Sparkles } from 'lucide-react';
-import { streamWidgetQuery } from '@/lib/api-client';
+import { streamWidgetQuery } from '@/services/rag.service';
 import { KnowlyLogo } from '../studio/knowly-logo';
 import { MarkdownMessage } from '../studio/markdown-message';
 

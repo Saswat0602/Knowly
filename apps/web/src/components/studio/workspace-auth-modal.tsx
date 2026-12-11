@@ -160,8 +160,11 @@ export function WorkspaceAuthModal({
           )}
 
           <Input
+            id="workspace-auth-email"
+            name="email"
             type="email"
             label="Email"
+            autoComplete="email"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             placeholder="you@company.com"
@@ -169,19 +172,22 @@ export function WorkspaceAuthModal({
           />
 
           <Input
+            id="workspace-auth-password"
+            name="password"
             type="password"
             label="Password"
+            autoComplete={mode === 'register' ? 'new-password' : 'current-password'}
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             placeholder="Minimum 6 characters"
             required
           />
 
-          <div className="pt-2 flex items-center justify-end gap-2 border-t border-zinc-800">
-            <Button type="button" variant="outline" size="sm" onClick={onClose}>
+          <div className="pt-3 flex items-center justify-end gap-2.5 border-t border-white/[0.06]">
+            <Button type="button" variant="outline" size="md" className="h-9" onClick={onClose}>
               Cancel
             </Button>
-            <Button type="submit" variant="primary" size="sm" disabled={isSubmitting}>
+            <Button type="submit" variant="primary" size="md" className="h-9" disabled={isSubmitting}>
               {isSubmitting
                 ? 'Please wait...'
                 : mode === 'register'
