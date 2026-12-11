@@ -363,11 +363,11 @@
 ## Task 6E-2: Notion & Google Drive Sync Connectors
 **Description:** Extend `ConnectorType` and `connector-sync.processor.ts` to support Notion database/page sync and Google Drive folder sync alongside existing `WEB_URL`, `SITEMAP`, and `GITHUB` connectors, keeping recursive block/HTML-to-Markdown extraction and chunking in Python `apps/rag-service` (`apps/worker` only orchestrates scheduling & checksum diffing).
 **Acceptance criteria:**
-- [ ] `ConnectorType` includes `NOTION` and `GOOGLE_DRIVE` with Zod/DTO validation for their config tokens/folder IDs.
-- [ ] Heavy content extraction & Markdown normalization for Notion/Drive runs in Python `apps/rag-service`; `connector-sync.processor.ts` preserves `contentChecksum` deduplication and updates `DataConnector.lastSyncAt`.
+- [x] `ConnectorType` includes `NOTION` and `GOOGLE_DRIVE` with Zod/DTO validation for their config tokens/folder IDs.
+- [x] Heavy content extraction & Markdown normalization for Notion/Drive runs in Python `apps/rag-service`; `connector-sync.processor.ts` preserves `contentChecksum` deduplication and updates `DataConnector.lastSyncAt`.
 **Verification:**
-- [ ] Tests pass: `cd apps/rag-service && .venv/bin/pytest -v`, `pnpm --filter=api test`, & worker sync tests with mocked responses
-- [ ] Build succeeds: `pnpm build && pnpm typecheck && pnpm lint`
+- [x] Tests pass: `cd apps/rag-service && .venv/bin/pytest -v`, `pnpm --filter=api test`, & worker sync tests with mocked responses
+- [x] Build succeeds: `pnpm build && pnpm typecheck && pnpm lint`
 **Dependencies:** Phase 6B (`connector-sync.processor.ts`)
 **Files likely touched:**
 - `packages/shared/src/enums/index.ts`
@@ -379,7 +379,7 @@
 ---
 
 ## Checkpoint: Full Roadmap Complete
-- [ ] All tasks in Phases 6C, 6D, and 6E checked off
-- [ ] `pnpm lint && pnpm typecheck && pnpm build` pass with 0 errors
-- [ ] Full API, `ai-core`, Python `pytest`, and browser E2E suites verified
+- [x] All tasks in Phases 6C, 6D, and 6E checked off
+- [x] `pnpm lint && pnpm typecheck && pnpm build` pass with 0 errors
+- [x] Full API, `ai-core`, Python `pytest`, and browser E2E suites verified
 

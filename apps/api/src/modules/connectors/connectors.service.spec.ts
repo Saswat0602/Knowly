@@ -1,0 +1,78 @@
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import { BadRequestException } from '@nestjs/common';
+import type { Queue } from 'bullmq';
+import { ConnectorType, type ConnectorSyncJobData } from '@knowly/shared';
+import { ConnectorsService } from './connectors.service';
+import type { PrismaService } from '../prisma/prisma.service';
+
+describe('ConnectorsService', () => {
+  function createService() {
+    const mockPrisma = {
+      knowledgeBase: { findFirst: async () => ({ id: 'kb-1' }) },
+      dataConnector: {
+        create: async ({ data }: { data: Record<string, unknown> }) => ({
+          id: 'conn-1',
+          ...data,
+          lastError: null,
+          lastSyncAt: null,
+          createdAt: new Date('2026-12-11T10:00:00Z'),
+        }),
+      },
+    } as unknown as PrismaService;
+
+    const mockQueue = {
+      add: async () => undefined,
+      upsertJobScheduler: async () => undefined,
+    } as unknown as Queue<ConnectorSyncJobData>;
+
+    return new ConnectorsService(mockPrisma, mockQueue);
+  }
+
+  it('validates NOTION and GOOGLE_DRIVE configs cleanly before queueing sync', async () => {
+    const service = createService();
+
+    await assert.rejects(
+      () =>
+        service.create({
+          knowledgeBaseId: 'kb-1',
+          organizationId: 'org-1',
+          name: 'Broken Notion',
+          type: ConnectorType.NOTION,
+          config: { apiToken: 'short' },
+        }),
+      (err: unknown) => err instanceof BadRequestException,
+    );
+
+    const createdNotion = await service.create({
+      knowledgeBaseId: 'kb-1',
+      organizationId: 'org-1',
+      name: 'Engineering Notion',
+      type: ConnectorType.NOTION,
+      config: { apiToken: 'ntn_valid_secret_token_1234', databaseId: 'db-abc' },
+    });
+    assert.equal(createdNotion.type, ConnectorType.NOTION);
+
+    await assert.rejects(
+      () =>
+        service.create({
+          knowledgeBaseId: 'kb-1',
+          organizationId: 'org-1',
+          name: 'Broken Drive',
+          type: ConnectorType.GOOGLE_DRIVE,
+          config: { accessToken: 'ya29.valid_token_abc' },
+        }),
+      (err: unknown) => err instanceof BadRequestException,
+    );
+
+    const createdDrive = await service.create({
+      knowledgeBaseId: 'kb-1',
+      organizationId: 'org-1',
+      name: 'Company Drive Folder',
+      type: ConnectorType.GOOGLE_DRIVE,
+      config: { accessToken: 'ya29.valid_token_abc', folderId: 'folder-99' },
+    });
+    assert.equal(createdDrive.type, ConnectorType.GOOGLE_DRIVE);
+  });
+});
+

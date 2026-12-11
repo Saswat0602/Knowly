@@ -116,3 +116,16 @@ class ExtractedWebPage(BaseModel):
 class ExtractUrlResponse(BaseModel):
     pages: List[ExtractedWebPage]
 
+
+class ExtractNotionRequest(BaseModel):
+    api_token: str
+    database_id: Optional[str] = None
+    page_ids: Optional[List[str]] = None
+    max_pages: int = Field(default=15, ge=1, le=25)
+
+
+class ExtractGdriveRequest(BaseModel):
+    access_token: str
+    folder_id: str
+    max_files: int = Field(default=15, ge=1, le=25)
+

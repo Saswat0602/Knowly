@@ -73,6 +73,35 @@ export class ConnectorsService {
       if (!/^[a-zA-Z0-9_.-]+\/[a-zA-Z0-9_.-]+$/.test(repo)) {
         throw new BadRequestException('GITHUB connector requires config.repo in "owner/repo" format');
       }
+      return;
+    }
+
+    if (type === ConnectorType.NOTION) {
+      const apiToken = typeof config.apiToken === 'string' ? config.apiToken.trim() : '';
+      const databaseId = typeof config.databaseId === 'string' ? config.databaseId.trim() : '';
+      const pageIds = Array.isArray(config.pageIds)
+        ? config.pageIds.filter((p) => typeof p === 'string' && p.trim().length > 0)
+        : [];
+      if (apiToken.length < 10) {
+        throw new BadRequestException('NOTION connector requires a valid config.apiToken');
+      }
+      if (!databaseId && pageIds.length === 0) {
+        throw new BadRequestException(
+          'NOTION connector requires config.databaseId or non-empty config.pageIds',
+        );
+      }
+      return;
+    }
+
+    if (type === ConnectorType.GOOGLE_DRIVE) {
+      const accessToken = typeof config.accessToken === 'string' ? config.accessToken.trim() : '';
+      const folderId = typeof config.folderId === 'string' ? config.folderId.trim() : '';
+      if (accessToken.length < 10) {
+        throw new BadRequestException('GOOGLE_DRIVE connector requires a valid config.accessToken');
+      }
+      if (!folderId) {
+        throw new BadRequestException('GOOGLE_DRIVE connector requires config.folderId');
+      }
     }
   }
 

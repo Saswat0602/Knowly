@@ -33,6 +33,8 @@ export enum ConnectorType {
   WEB_URL = 'WEB_URL',
   SITEMAP = 'SITEMAP',
   GITHUB = 'GITHUB',
+  NOTION = 'NOTION',
+  GOOGLE_DRIVE = 'GOOGLE_DRIVE',
 }
 
 export enum JobPriority {

@@ -21,20 +21,19 @@ interface SyncPage {
   markdown: string;
 }
 
-async function fetchWebPages(
+async function callPythonExtractor(
   pythonBaseUrl: string,
-  url: string,
-  isSitemap: boolean,
-  maxPages = 10,
+  endpoint: 'extract-url' | 'extract-notion' | 'extract-gdrive',
+  body: Record<string, unknown>,
 ): Promise<SyncPage[]> {
-  const res = await fetch(`${pythonBaseUrl}/api/v1/extract-url`, {
+  const res = await fetch(`${pythonBaseUrl}/api/v1/${endpoint}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ url, is_sitemap: isSitemap, max_pages: maxPages }),
+    body: JSON.stringify(body),
     signal: AbortSignal.timeout(45000),
   });
   if (!res.ok) {
-    throw new Error(`Python extract-url returned HTTP ${res.status}`);
+    throw new Error(`Python ${endpoint} returned HTTP ${res.status}`);
   }
   const data = (await res.json()) as {
     pages?: Array<{ url: string; title: string; markdown: string }>;
@@ -125,16 +124,32 @@ export function createConnectorSyncWorker(redisConnection: {
 
         let pages: SyncPage[] = [];
         if (connector.type === ConnectorType.WEB_URL) {
-          pages = await fetchWebPages(pythonServiceBaseUrl, String(cfg.url ?? ''), false, 1);
+          pages = await callPythonExtractor(pythonServiceBaseUrl, 'extract-url', {
+            url: String(cfg.url ?? ''),
+            is_sitemap: false,
+            max_pages: 1,
+          });
         } else if (connector.type === ConnectorType.SITEMAP) {
-          pages = await fetchWebPages(
-            pythonServiceBaseUrl,
-            String(cfg.url ?? ''),
-            true,
-            Number(cfg.maxPages ?? 10) || 10,
-          );
+          pages = await callPythonExtractor(pythonServiceBaseUrl, 'extract-url', {
+            url: String(cfg.url ?? ''),
+            is_sitemap: true,
+            max_pages: Number(cfg.maxPages ?? 10) || 10,
+          });
         } else if (connector.type === ConnectorType.GITHUB) {
           pages = await fetchGithubMarkdownFiles(cfg);
+        } else if (connector.type === ConnectorType.NOTION) {
+          pages = await callPythonExtractor(pythonServiceBaseUrl, 'extract-notion', {
+            api_token: String(cfg.apiToken ?? ''),
+            database_id: typeof cfg.databaseId === 'string' ? cfg.databaseId : undefined,
+            page_ids: Array.isArray(cfg.pageIds) ? cfg.pageIds : undefined,
+            max_pages: Number(cfg.maxPages ?? 15) || 15,
+          });
+        } else if (connector.type === ConnectorType.GOOGLE_DRIVE) {
+          pages = await callPythonExtractor(pythonServiceBaseUrl, 'extract-gdrive', {
+            access_token: String(cfg.accessToken ?? ''),
+            folder_id: String(cfg.folderId ?? ''),
+            max_files: Number(cfg.maxFiles ?? 15) || 15,
+          });
         }
 
         let indexedCount = 0;

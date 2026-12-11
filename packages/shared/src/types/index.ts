@@ -188,7 +188,7 @@ export interface DataConnectorDTO {
   id: string;
   knowledgeBaseId: string;
   name: string;
-  type: 'WEB_URL' | 'SITEMAP' | 'GITHUB';
+  type: 'WEB_URL' | 'SITEMAP' | 'GITHUB' | 'NOTION' | 'GOOGLE_DRIVE';
   config: Record<string, unknown>;
   syncCron?: string;
   status: string;

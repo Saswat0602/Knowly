@@ -14,9 +14,12 @@ from app.schemas.rag import (
     ExtractUrlRequest,
     ExtractUrlResponse,
     ExtractedWebPage,
+    ExtractNotionRequest,
+    ExtractGdriveRequest,
 )
 from app.services.extractor import DocumentExtractor
 from app.services.web_extractor import extract_sitemap_urls, fetch_url_as_markdown
+from app.services.connector_extractor import extract_gdrive_files, extract_notion_pages
 from app.services.chunker import TextChunker
 from app.services.chroma_service import chroma_service
 from app.services.embedding_service import embedding_service, resolve_collection_name
@@ -206,6 +209,35 @@ async def extract_url_content(request: ExtractUrlRequest):
         raise HTTPException(status_code=400, detail=str(exc))
     except Exception as exc:
         raise HTTPException(status_code=502, detail=f"URL extraction failed: {str(exc)}")
+
+
+@router.post("/extract-notion", response_model=ExtractUrlResponse)
+async def extract_notion_content(request: ExtractNotionRequest):
+    """Fetch Notion database/pages via Notion API and normalize blocks to Markdown."""
+    try:
+        raw_pages = await extract_notion_pages(
+            api_token=request.api_token,
+            database_id=request.database_id,
+            page_ids=request.page_ids,
+            max_pages=request.max_pages,
+        )
+        return ExtractUrlResponse(pages=[ExtractedWebPage(**p) for p in raw_pages])
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"Notion extraction failed: {str(exc)}")
+
+
+@router.post("/extract-gdrive", response_model=ExtractUrlResponse)
+async def extract_gdrive_content(request: ExtractGdriveRequest):
+    """Fetch Google Drive folder documents/sheets/PDFs and normalize to Markdown."""
+    try:
+        raw_pages = await extract_gdrive_files(
+            access_token=request.access_token,
+            folder_id=request.folder_id,
+            max_files=request.max_files,
+        )
+        return ExtractUrlResponse(pages=[ExtractedWebPage(**p) for p in raw_pages])
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"Google Drive extraction failed: {str(exc)}")
 
 
 @router.delete("/documents/{knowledge_base_id}/{document_id}")
