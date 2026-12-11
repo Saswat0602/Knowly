@@ -305,10 +305,10 @@
 ## Task 6D-8: Multi-Stage App Dockerfiles & `docker-compose.prod.yml`
 **Description:** Containerize `web`, `api`, `worker`, and `rag-service` (pre-baking FlashRank and `all-MiniLM-L6-v2` weights during build) with a full `docker-compose.prod.yml` stack.
 **Acceptance criteria:**
-- [ ] Multi-stage `Dockerfile`s exist for `apps/web`, `apps/api`, `apps/worker`, and `apps/rag-service`.
-- [ ] `docker-compose.prod.yml` wires `postgres (pgvector:pg16)`, `redis`, `minio`, `chroma`, `rag-service`, `api`, `worker`, and `web` with healthchecks.
+- [x] Multi-stage `Dockerfile`s exist for `apps/web`, `apps/api`, `apps/worker`, and `apps/rag-service`.
+- [x] `docker-compose.prod.yml` wires `postgres (pgvector:pg16)`, `redis`, `minio`, `chroma`, `rag-service`, `api`, `worker`, and `web` with healthchecks.
 **Verification:**
-- [ ] Manual check: `docker compose -f docker-compose.prod.yml config` validates cleanly and images build without errors
+- [x] Manual check: `docker compose -f docker-compose.prod.yml config` validates cleanly and images build without errors
 **Dependencies:** None
 **Files likely touched:**
 - `apps/api/Dockerfile`

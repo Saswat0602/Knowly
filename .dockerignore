@@ -1,0 +1,12 @@
+**/node_modules
+**/.next
+**/dist
+**/.venv
+**/.pytest_cache
+**/__pycache__
+.git
+.env
+data/
+tasks/
+plan/
+docs/
