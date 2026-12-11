@@ -122,6 +122,7 @@ export class McpServerService {
           enableHybrid: true,
           enableReranking: true,
           organizationId: workspace.organizationId,
+          callerRole: workspace.role,
         });
         const payload = chunks.map((c) => ({
           documentId: c.documentId,
@@ -146,7 +147,11 @@ export class McpServerService {
       }),
       async ({ documentId, limit }) => {
         const doc = await this.prisma.document.findFirst({
-          where: { id: documentId, knowledgeBase: { organizationId: workspace.organizationId } },
+          where: {
+            id: documentId,
+            knowledgeBase: { organizationId: workspace.organizationId },
+            ...(workspace.role ? { allowedRoles: { has: workspace.role } } : {}),
+          },
           select: { id: true, title: true },
         });
         if (!doc) {
@@ -205,8 +210,18 @@ export class McpServerService {
         };
         const result =
           mode === 'agent'
-            ? await this.agentWorkflow.executeQuery(dto, workspace.organizationId, workspace.userId)
-            : await this.ragService.query(dto, workspace.organizationId, workspace.userId);
+            ? await this.agentWorkflow.executeQuery(
+                dto,
+                workspace.organizationId,
+                workspace.userId,
+                workspace.role,
+              )
+            : await this.ragService.query(
+                dto,
+                workspace.organizationId,
+                workspace.userId,
+                workspace.role,
+              );
 
         return {
           content: [

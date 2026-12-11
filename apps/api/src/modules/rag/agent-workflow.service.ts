@@ -133,10 +133,11 @@ export class AgentWorkflowService implements OnModuleDestroy {
     enableReranking?: boolean;
     topK?: number;
     minScore?: number;
-  }, organizationId?: string) {
+  }, organizationId?: string, callerRole?: string) {
     const baseTools = createKnowledgeAgentTools({
       knowledgeBaseId: dto.knowledgeBaseId,
       organizationId,
+      callerRole,
       documentIds: dto.documentIds,
       enableHybrid: dto.enableHybrid,
       enableReranking: dto.enableReranking,
@@ -156,6 +157,7 @@ export class AgentWorkflowService implements OnModuleDestroy {
     dto: RagQueryDto,
     organizationId?: string,
     userId?: string,
+    callerRole?: string,
   ): Promise<RagQueryResponseDTO> {
     const startTime = Date.now();
     const kb = await this.ragService.verifyKnowledgeBaseAccess(dto.knowledgeBaseId, organizationId);
@@ -172,7 +174,7 @@ export class AgentWorkflowService implements OnModuleDestroy {
       inlineHistory: dto.history,
     });
 
-    const tools = await this.buildTools(dto, organizationId);
+    const tools = await this.buildTools(dto, organizationId, callerRole);
     const modelUsed = `${provider.providerName}/${provider.modelName}`;
 
     let workflow: AgentWorkflowResult;
@@ -339,6 +341,7 @@ export class AgentWorkflowService implements OnModuleDestroy {
     dto: RagQueryDto,
     organizationId?: string,
     userId?: string,
+    callerRole?: string,
   ): AsyncIterable<RagStreamEvent> {
     const startTime = Date.now();
     let provider: ILLMProvider;
@@ -372,7 +375,7 @@ export class AgentWorkflowService implements OnModuleDestroy {
     const modelUsed = `${provider.providerName}/${provider.modelName}`;
     yield { type: 'meta', conversationId, executionMode: 'agent', modelUsed };
 
-    const tools = await this.buildTools(dto, organizationId);
+    const tools = await this.buildTools(dto, organizationId, callerRole);
     const queue = new AsyncEventQueue<RagStreamEvent>();
 
     if (dto.durable) {
@@ -486,6 +489,7 @@ export class AgentWorkflowService implements OnModuleDestroy {
   async *streamResume(
     dto: RagResumeDto,
     organizationId?: string,
+    callerRole?: string,
   ): AsyncIterable<RagStreamEvent> {
     const startTime = Date.now();
     let provider: ILLMProvider;
@@ -504,7 +508,11 @@ export class AgentWorkflowService implements OnModuleDestroy {
     }
 
     const modelUsed = `${provider.providerName}/${provider.modelName}`;
-    const tools = await this.buildTools({ knowledgeBaseId: dto.knowledgeBaseId }, organizationId);
+    const tools = await this.buildTools(
+      { knowledgeBaseId: dto.knowledgeBaseId },
+      organizationId,
+      callerRole,
+    );
     const checkpointer = await this.getCheckpointer();
     const lgRunner = new LangGraphWorkflowRunner(provider);
     const queue = new AsyncEventQueue<RagStreamEvent>();

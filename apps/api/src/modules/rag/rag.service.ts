@@ -48,6 +48,7 @@ export interface RetrieveOptions {
   enableReranking?: boolean;
   documentIds?: string[];
   organizationId?: string;
+  callerRole?: string;
   timings?: { retrievalMs?: number; rerankMs?: number };
 }
 
@@ -182,6 +183,36 @@ export class RagService {
     return `KNOWLEDGE BASE PERSONA:\n${trimmed}\n\n${basePrompt}`;
   }
 
+  private async resolvePermittedDocumentIds(
+    knowledgeBaseId: string,
+    requestedDocIds?: string[],
+    callerRole?: string,
+  ): Promise<{ documentIds: string[] | undefined; shortCircuitEmpty: boolean }> {
+    if (!callerRole) {
+      return { documentIds: requestedDocIds, shortCircuitEmpty: false };
+    }
+
+    const permittedDocs = await this.prisma.document.findMany({
+      where: {
+        knowledgeBaseId,
+        allowedRoles: { has: callerRole },
+        ...(requestedDocIds && requestedDocIds.length > 0
+          ? { id: { in: requestedDocIds } }
+          : {}),
+      },
+      select: { id: true },
+    });
+
+    if (permittedDocs.length === 0) {
+      return { documentIds: [], shortCircuitEmpty: true };
+    }
+
+    return {
+      documentIds: permittedDocs.map((d) => d.id),
+      shortCircuitEmpty: false,
+    };
+  }
+
   /**
    * Native PostgreSQL pgvector cosine similarity search fallback.
    */
@@ -190,6 +221,7 @@ export class RagService {
     query: string,
     limit: number,
     documentIds?: string[],
+    callerRole?: string,
   ): Promise<VectorSearchResult[]> {
     const queryEmbedding = await this.vectorStore.embedText(query);
     if (!queryEmbedding || queryEmbedding.length !== 384) {
@@ -201,6 +233,9 @@ export class RagService {
       documentIds && documentIds.length > 0
         ? Prisma.sql`AND dc.document_id IN (${Prisma.join(documentIds)})`
         : Prisma.empty;
+    const aclFilter = callerRole
+      ? Prisma.sql`AND (${callerRole} = ANY(d.allowed_roles) OR cardinality(d.allowed_roles) = 0)`
+      : Prisma.empty;
 
     const rows = await this.prisma.$queryRaw<RawPgChunkRow[]>`
       SELECT
@@ -216,6 +251,7 @@ export class RagService {
       INNER JOIN documents d ON d.id = dc.document_id
       WHERE d.knowledge_base_id = ${knowledgeBaseId}
         AND dc.embedding IS NOT NULL
+        ${aclFilter}
         ${docFilter}
       ORDER BY dc.embedding <=> ${vectorLiteral}::vector ASC
       LIMIT ${limit}
@@ -243,6 +279,7 @@ export class RagService {
     query: string,
     limit: number,
     documentIds?: string[],
+    callerRole?: string,
   ): Promise<VectorSearchResult[]> {
     const cleanQuery = query.trim();
     if (!cleanQuery) return [];
@@ -251,6 +288,9 @@ export class RagService {
       documentIds && documentIds.length > 0
         ? Prisma.sql`AND dc.document_id IN (${Prisma.join(documentIds)})`
         : Prisma.empty;
+    const aclFilter = callerRole
+      ? Prisma.sql`AND (${callerRole} = ANY(d.allowed_roles) OR cardinality(d.allowed_roles) = 0)`
+      : Prisma.empty;
 
     const ftsRows = await this.prisma.$queryRaw<RawPgChunkRow[]>`
       SELECT
@@ -269,6 +309,7 @@ export class RagService {
       INNER JOIN documents d ON d.id = dc.document_id
       WHERE d.knowledge_base_id = ${knowledgeBaseId}
         AND to_tsvector('english', dc.content) @@ plainto_tsquery('english', ${cleanQuery})
+        ${aclFilter}
         ${docFilter}
       ORDER BY score DESC
       LIMIT ${limit}
@@ -316,6 +357,7 @@ export class RagService {
       INNER JOIN documents d ON d.id = dc.document_id
       WHERE d.knowledge_base_id = ${knowledgeBaseId}
         AND (${combinedOr})
+        ${aclFilter}
         ${docFilter}
       LIMIT ${limit}
     `;
@@ -389,14 +431,27 @@ export class RagService {
     const candidateK = Math.max(topK * 2, 10);
     const enableHybrid = options?.enableHybrid !== false;
     const enableReranking = options?.enableReranking !== false;
-    const documentIds = options?.documentIds;
+    const callerRole = options?.callerRole;
+    const { documentIds, shortCircuitEmpty } = await this.resolvePermittedDocumentIds(
+      knowledgeBaseId,
+      options?.documentIds,
+      callerRole,
+    );
+
+    if (shortCircuitEmpty) {
+      if (options?.timings) {
+        options.timings.retrievalMs = 0;
+        options.timings.rerankMs = 0;
+      }
+      return [];
+    }
 
     const retrievalStart = Date.now();
     // 1. Run semantic vector search (ChromaDB) and keyword FTS in parallel
     const [chromaResults, keywordRaw] = await Promise.all([
       this.vectorStore.search(knowledgeBaseId, query, candidateK, documentIds),
       enableHybrid
-        ? this.retrieveKeywordChunks(knowledgeBaseId, query, candidateK, documentIds)
+        ? this.retrieveKeywordChunks(knowledgeBaseId, query, candidateK, documentIds, callerRole)
         : Promise.resolve([]),
     ]);
 
@@ -409,6 +464,7 @@ export class RagService {
         query,
         candidateK,
         documentIds,
+        callerRole,
       );
       if (pgVectorHits.length > 0) {
         semanticRaw = pgVectorHits;
@@ -515,6 +571,7 @@ export class RagService {
     dto: RagQueryDto,
     organizationId?: string,
     userId?: string,
+    callerRole?: string,
   ): Promise<{
     provider: ILLMProvider;
     temperature: number;
@@ -550,6 +607,7 @@ export class RagService {
         enableHybrid: dto.enableHybrid,
         enableReranking: dto.enableReranking,
         documentIds: dto.documentIds,
+        callerRole,
         modelUsed,
       });
       if (cached) {
@@ -589,6 +647,7 @@ export class RagService {
         enableReranking: dto.enableReranking,
         documentIds: dto.documentIds,
         organizationId,
+        callerRole,
         timings,
       },
     );
@@ -652,6 +711,7 @@ export class RagService {
     dto: RagQueryDto,
     organizationId?: string,
     userId?: string,
+    callerRole?: string,
   ): Promise<RagQueryResponseDTO> {
     const startTime = Date.now();
     const {
@@ -664,7 +724,7 @@ export class RagService {
       messages,
       stageLatencies,
       cachedResult,
-    } = await this.prepareRagTurn(dto, organizationId, userId);
+    } = await this.prepareRagTurn(dto, organizationId, userId, callerRole);
 
     if (cachedResult) {
       const latencyMs = Date.now() - startTime;
@@ -726,6 +786,7 @@ export class RagService {
             enableHybrid: dto.enableHybrid,
             enableReranking: dto.enableReranking,
             documentIds: dto.documentIds,
+            callerRole,
             modelUsed,
           },
           {
@@ -784,12 +845,13 @@ export class RagService {
     dto: RagQueryDto,
     organizationId?: string,
     userId?: string,
+    callerRole?: string,
   ): AsyncIterable<RagStreamEvent> {
     const startTime = Date.now();
 
     let prepared: Awaited<ReturnType<RagService['prepareRagTurn']>>;
     try {
-      prepared = await this.prepareRagTurn(dto, organizationId, userId);
+      prepared = await this.prepareRagTurn(dto, organizationId, userId, callerRole);
     } catch (prepErr) {
       const message = prepErr instanceof Error ? prepErr.message : 'Invalid RAG configuration';
       this.logger.warn(message);
@@ -899,6 +961,7 @@ export class RagService {
           enableHybrid: dto.enableHybrid,
           enableReranking: dto.enableReranking,
           documentIds: dto.documentIds,
+          callerRole,
           modelUsed,
         },
         {

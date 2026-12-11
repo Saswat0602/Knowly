@@ -28,6 +28,7 @@ export interface CacheLookupParams {
   enableHybrid?: boolean;
   enableReranking?: boolean;
   documentIds?: string[];
+  callerRole?: string;
   modelUsed: string;
 }
 
@@ -115,6 +116,7 @@ export class RagCacheService implements OnModuleDestroy {
       params.enableHybrid !== false ? '1' : '0',
       params.enableReranking !== false ? '1' : '0',
       docs,
+      params.callerRole ?? 'ALL',
       params.modelUsed,
     ].join('|');
   }

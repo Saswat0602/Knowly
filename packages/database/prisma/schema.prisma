@@ -69,6 +69,7 @@ model Document {
   format          String          @default("PDF")
   status          String          @default("PENDING")
   errorMessage    String?         @map("error_message")
+  allowedRoles    String[]        @default(["OWNER", "ADMIN", "MEMBER", "VIEWER"]) @map("allowed_roles")
   metadata        Json?           @default("{}")
   contentChecksum String?         @map("content_checksum")
   sourceUrl       String?         @map("source_url")

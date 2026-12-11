@@ -178,13 +178,13 @@
 ## Task 6D-2: Pre-Retrieval Document-Level ACL Filtering
 **Description:** Add `allowedRoles String[]` to `Document` and filter restricted documents in `RagService.retrieveChunks` **before** ChromaDB/pgvector results ever enter `ContextBuilder` or LLM prompts.
 **Acceptance criteria:**
-- [ ] `Document.allowedRoles` defaults to `["OWNER", "ADMIN", "MEMBER", "VIEWER"]` via Prisma migration and is configurable on upload/update.
-- [ ] `RagService.retrieveChunks` resolves permitted `documentIds` for the caller's `workspace.role` and enforces them in both ChromaDB and PostgreSQL queries.
-- [ ] A `VIEWER` never receives chunks or citations from an `ADMIN`-only document.
+- [x] `Document.allowedRoles` defaults to `["OWNER", "ADMIN", "MEMBER", "VIEWER"]` via Prisma migration and is configurable on upload/update.
+- [x] `RagService.retrieveChunks` resolves permitted `documentIds` for the caller's `workspace.role` and enforces them in both ChromaDB and PostgreSQL queries.
+- [x] A `VIEWER` never receives chunks or citations from an `ADMIN`-only document.
 **Verification:**
-- [ ] Tests pass: `pnpm --filter=api test` (ACL filter tests in `rag.service.spec.ts`)
-- [ ] Build succeeds: `pnpm build && pnpm typecheck`
-- [ ] Migration check: `pnpm --filter @knowly/database db:migrate:status`
+- [x] Tests pass: `pnpm --filter=api test` (ACL filter tests in `rag.service.spec.ts`)
+- [x] Build succeeds: `pnpm build && pnpm typecheck`
+- [x] Migration check: `pnpm --filter @knowly/database db:migrate:status`
 **Dependencies:** Task 6D-1
 **Files likely touched:**
 - `packages/database/prisma/schema.prisma`
@@ -196,8 +196,8 @@
 ---
 
 ## Checkpoint: After Tasks 6D-1 & 6D-2
-- [ ] `pnpm --filter=api test` passes including RBAC & pre-retrieval ACL tests
-- [ ] `pnpm --filter @knowly/database db:migrate:status` shows zero drift
+- [x] `pnpm --filter=api test` passes including RBAC & pre-retrieval ACL tests
+- [x] `pnpm --filter @knowly/database db:migrate:status` shows zero drift
 
 ---
 

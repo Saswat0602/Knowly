@@ -82,3 +82,4 @@ describe('RolesGuard & @Roles RBAC', () => {
     assert.deepEqual(docDeleteRoles, [UserRole.OWNER, UserRole.ADMIN, UserRole.MEMBER]);
   });
 });
+

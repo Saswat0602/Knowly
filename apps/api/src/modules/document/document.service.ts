@@ -22,8 +22,16 @@ import {
   QueueName,
   SUPPORTED_MIME_TYPES,
   MAX_UPLOAD_FILE_SIZE_BYTES,
+  UserRole,
 } from '@knowly/shared';
 import { UploadDocumentDto } from './document.dto';
+
+const ALL_WORKSPACE_ROLES: UserRole[] = [
+  UserRole.OWNER,
+  UserRole.ADMIN,
+  UserRole.MEMBER,
+  UserRole.VIEWER,
+];
 
 @Injectable()
 export class DocumentService {
@@ -100,12 +108,16 @@ export class DocumentService {
     };
 
     // 5. Create Document record in PostgreSQL
+    const allowedRoles =
+      dto.allowedRoles && dto.allowedRoles.length > 0 ? dto.allowedRoles : ALL_WORKSPACE_ROLES;
+
     const doc = await this.prisma.document.create({
       data: {
         title,
         fileKey: uploadResult.fileKey,
         format: detectedFormat,
         status: DocumentStatus.PENDING,
+        allowedRoles,
         knowledgeBaseId: dto.knowledgeBaseId,
         metadata: metadata as object,
       },
@@ -158,6 +170,7 @@ export class DocumentService {
   async listByKnowledgeBase(
     knowledgeBaseId: string,
     organizationId?: string,
+    callerRole?: string,
   ): Promise<DocumentDTO[]> {
     const kb = await this.prisma.knowledgeBase.findFirst({
       where: organizationId ? { id: knowledgeBaseId, organizationId } : { id: knowledgeBaseId },
@@ -168,7 +181,10 @@ export class DocumentService {
     }
 
     const docs = await this.prisma.document.findMany({
-      where: { knowledgeBaseId },
+      where: {
+        knowledgeBaseId,
+        ...(callerRole ? { allowedRoles: { has: callerRole } } : {}),
+      },
       include: {
         _count: {
           select: { chunks: true },
@@ -180,11 +196,13 @@ export class DocumentService {
     return docs.map((d) => this.mapToDTO(d, d._count.chunks));
   }
 
-  async findById(id: string, organizationId?: string): Promise<DocumentDTO> {
+  async findById(id: string, organizationId?: string, callerRole?: string): Promise<DocumentDTO> {
     const doc = await this.prisma.document.findFirst({
-      where: organizationId
-        ? { id, knowledgeBase: { organizationId } }
-        : { id },
+      where: {
+        id,
+        ...(organizationId ? { knowledgeBase: { organizationId } } : {}),
+        ...(callerRole ? { allowedRoles: { has: callerRole } } : {}),
+      },
       include: {
         _count: {
           select: { chunks: true },
@@ -199,8 +217,12 @@ export class DocumentService {
     return this.mapToDTO(doc, doc._count.chunks);
   }
 
-  async getChunks(documentId: string, organizationId?: string): Promise<DocumentChunkDTO[]> {
-    await this.findById(documentId, organizationId);
+  async getChunks(
+    documentId: string,
+    organizationId?: string,
+    callerRole?: string,
+  ): Promise<DocumentChunkDTO[]> {
+    await this.findById(documentId, organizationId, callerRole);
 
     const chunks = await this.prisma.documentChunk.findMany({
       where: { documentId },
@@ -286,6 +308,28 @@ export class DocumentService {
     return { success: true, id };
   }
 
+  async updateAcl(
+    id: string,
+    allowedRoles: UserRole[],
+    organizationId?: string,
+  ): Promise<DocumentDTO> {
+    const existing = await this.prisma.document.findFirst({
+      where: organizationId ? { id, knowledgeBase: { organizationId } } : { id },
+      select: { id: true, knowledgeBaseId: true },
+    });
+    if (!existing) {
+      throw new NotFoundException(`Document with ID ${id} not found`);
+    }
+
+    const updated = await this.prisma.document.update({
+      where: { id },
+      data: { allowedRoles },
+      include: { _count: { select: { chunks: true } } },
+    });
+    await this.ragCache.invalidateKnowledgeBase(existing.knowledgeBaseId);
+    return this.mapToDTO(updated, updated._count.chunks);
+  }
+
   private mapToDTO(
     doc: {
       id: string;
@@ -294,6 +338,7 @@ export class DocumentService {
       format: string;
       status: string;
       errorMessage: string | null;
+      allowedRoles?: string[];
       metadata: unknown;
       knowledgeBaseId: string;
       createdAt: Date;
@@ -309,6 +354,7 @@ export class DocumentService {
       format: doc.format as DocumentFormat,
       status: doc.status as DocumentStatus,
       errorMessage: doc.errorMessage ?? undefined,
+      allowedRoles: (doc.allowedRoles as UserRole[] | undefined) ?? ALL_WORKSPACE_ROLES,
       metadata: (doc.metadata as DocumentMetadata) ?? {
         fileSizeBytes: 0,
         mimeType: 'application/octet-stream',

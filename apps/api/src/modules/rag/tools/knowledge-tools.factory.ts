@@ -9,6 +9,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 export interface KnowledgeToolsContext {
   knowledgeBaseId: string;
   organizationId?: string;
+  callerRole?: string;
   documentIds?: string[];
   enableHybrid?: boolean;
   enableReranking?: boolean;
@@ -25,6 +26,7 @@ export interface KnowledgeToolsContext {
       enableReranking?: boolean;
       documentIds?: string[];
       organizationId?: string;
+      callerRole?: string;
     },
   ) => Promise<RetrievedChunk[]>;
 }
@@ -72,6 +74,7 @@ export function createKnowledgeAgentTools(ctx: KnowledgeToolsContext): AgentTool
           enableReranking: ctx.enableReranking,
           documentIds: ctx.documentIds,
           organizationId: ctx.organizationId,
+          callerRole: ctx.callerRole,
         },
       );
       const docTitles = Array.from(new Set(chunks.map((c) => c.documentTitle ?? 'Document')));
@@ -95,6 +98,7 @@ export function createKnowledgeAgentTools(ctx: KnowledgeToolsContext): AgentTool
       const docs = await ctx.prisma.document.findMany({
         where: {
           knowledgeBaseId: ctx.knowledgeBaseId,
+          ...(ctx.callerRole ? { allowedRoles: { has: ctx.callerRole } } : {}),
           ...(ctx.documentIds && ctx.documentIds.length > 0 ? { id: { in: ctx.documentIds } } : {}),
         },
         select: {
@@ -145,6 +149,7 @@ export function createKnowledgeAgentTools(ctx: KnowledgeToolsContext): AgentTool
       const doc = await ctx.prisma.document.findFirst({
         where: {
           knowledgeBaseId: ctx.knowledgeBaseId,
+          ...(ctx.callerRole ? { allowedRoles: { has: ctx.callerRole } } : {}),
           ...(ctx.organizationId
             ? { knowledgeBase: { organizationId: ctx.organizationId } }
             : {}),

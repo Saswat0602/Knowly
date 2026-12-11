@@ -46,9 +46,14 @@ export class RagController {
   })
   async query(@Body() dto: RagQueryDto, @Workspace() workspace: WorkspaceContext) {
     if (dto.mode === 'agent') {
-      return this.agentWorkflow.executeQuery(dto, workspace.organizationId, workspace.userId);
+      return this.agentWorkflow.executeQuery(
+        dto,
+        workspace.organizationId,
+        workspace.userId,
+        workspace.role,
+      );
     }
-    return this.ragService.query(dto, workspace.organizationId, workspace.userId);
+    return this.ragService.query(dto, workspace.organizationId, workspace.userId, workspace.role);
   }
 
   private async pipeSseStream(
@@ -87,8 +92,18 @@ export class RagController {
   ) {
     const stream =
       dto.mode === 'agent'
-        ? this.agentWorkflow.streamQuery(dto, workspace.organizationId, workspace.userId)
-        : this.ragService.streamQuery(dto, workspace.organizationId, workspace.userId);
+        ? this.agentWorkflow.streamQuery(
+            dto,
+            workspace.organizationId,
+            workspace.userId,
+            workspace.role,
+          )
+        : this.ragService.streamQuery(
+            dto,
+            workspace.organizationId,
+            workspace.userId,
+            workspace.role,
+          );
 
     await this.pipeSseStream(res, stream, 'queryStream');
   }
@@ -104,7 +119,7 @@ export class RagController {
     @Res() res: Response,
     @Workspace() workspace: WorkspaceContext,
   ) {
-    const stream = this.agentWorkflow.streamResume(dto, workspace.organizationId);
+    const stream = this.agentWorkflow.streamResume(dto, workspace.organizationId, workspace.role);
     await this.pipeSseStream(res, stream, 'resumeQuery');
   }
 
@@ -123,6 +138,7 @@ export class RagController {
       enableHybrid: hybrid !== 'false',
       enableReranking: true,
       organizationId: workspace.organizationId,
+      callerRole: workspace.role,
     });
   }
 

@@ -101,6 +101,7 @@ export interface DocumentDTO {
   format: DocumentFormat;
   status: DocumentStatus;
   errorMessage?: string;
+  allowedRoles?: UserRole[];
   metadata: DocumentMetadata;
   chunkCount: number;
   createdAt: string;

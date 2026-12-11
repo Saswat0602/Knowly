@@ -2,6 +2,7 @@ import {
   Controller,
   Post,
   Get,
+  Patch,
   Delete,
   Param,
   Body,
@@ -20,7 +21,7 @@ import {
 } from '@nestjs/swagger';
 import { UserRole } from '@knowly/shared';
 import { DocumentService } from './document.service';
-import { UploadDocumentDto } from './document.dto';
+import { UpdateDocumentAclDto, UploadDocumentDto } from './document.dto';
 import { WorkspaceAuthGuard, Workspace, WorkspaceContext } from '../auth/auth.guard';
 import { Roles } from '../auth/roles.decorator';
 import { RolesGuard } from '../auth/roles.guard';
@@ -70,21 +71,36 @@ export class DocumentController {
   }
 
   @Get('knowledge-base/:kbId')
-  @ApiOperation({ summary: 'List all documents in a knowledge base' })
+  @ApiOperation({ summary: 'List all documents in a knowledge base visible to the caller role' })
   async listByKb(@Param('kbId') kbId: string, @Workspace() workspace: WorkspaceContext) {
-    return this.documentService.listByKnowledgeBase(kbId, workspace.organizationId);
+    return this.documentService.listByKnowledgeBase(
+      kbId,
+      workspace.organizationId,
+      workspace.role,
+    );
   }
 
   @Get(':id')
   @ApiOperation({ summary: 'Get document details by ID' })
   async getById(@Param('id') id: string, @Workspace() workspace: WorkspaceContext) {
-    return this.documentService.findById(id, workspace.organizationId);
+    return this.documentService.findById(id, workspace.organizationId, workspace.role);
   }
 
   @Get(':id/chunks')
   @ApiOperation({ summary: 'Get all processed chunks for a document' })
   async getChunks(@Param('id') id: string, @Workspace() workspace: WorkspaceContext) {
-    return this.documentService.getChunks(id, workspace.organizationId);
+    return this.documentService.getChunks(id, workspace.organizationId, workspace.role);
+  }
+
+  @Patch(':id/acl')
+  @Roles(UserRole.OWNER, UserRole.ADMIN)
+  @ApiOperation({ summary: 'Update document allowedRoles ACLs (OWNER/ADMIN only)' })
+  async updateAcl(
+    @Param('id') id: string,
+    @Body() dto: UpdateDocumentAclDto,
+    @Workspace() workspace: WorkspaceContext,
+  ) {
+    return this.documentService.updateAcl(id, dto.allowedRoles, workspace.organizationId);
   }
 
   @Post(':id/retry')

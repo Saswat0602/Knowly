@@ -26,7 +26,7 @@ import {
 } from 'class-validator';
 import { Type } from 'class-transformer';
 import { Throttle, ThrottlerGuard } from '@nestjs/throttler';
-import type { PublicWidgetInfoDTO } from '@knowly/shared';
+import { UserRole, type PublicWidgetInfoDTO } from '@knowly/shared';
 import { PrismaService } from '../prisma/prisma.service';
 import { RagService } from './rag.service';
 import { ConversationTurnDto, RagQueryDto } from './rag.dto';
@@ -130,7 +130,12 @@ export class WidgetController {
     };
 
     try {
-      for await (const event of this.ragService.streamQuery(ragDto, kb.organizationId)) {
+      for await (const event of this.ragService.streamQuery(
+        ragDto,
+        kb.organizationId,
+        undefined,
+        UserRole.VIEWER,
+      )) {
         res.write(`data: ${JSON.stringify(event)}\n\n`);
       }
     } catch (err) {

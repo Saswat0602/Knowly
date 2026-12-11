@@ -209,5 +209,71 @@ describe('RagService', () => {
       ),
     );
   });
+
+  it('enforces pre-retrieval document ACLs so VIEWER never retrieves ADMIN-only documents', async () => {
+    let vectorSearchCalled = false;
+    let passedDocIdsToSearch: string[] | undefined;
+
+    const mockPrisma = {
+      knowledgeBase: {
+        findFirst: async () => ({
+          id: 'kb-acl',
+          organizationId: 'org-1',
+          systemPrompt: null,
+          defaultTemperature: 0.2,
+          publicShareToken: null,
+        }),
+      },
+      document: {
+        findMany: async ({ where }: { where: Record<string, unknown> }) => {
+          const roleFilter = (where.allowedRoles as { has?: string } | undefined)?.has;
+          if (roleFilter === 'VIEWER') {
+            return [];
+          }
+          return [{ id: 'doc-secret', title: 'Executive Financials' }];
+        },
+      },
+      $queryRaw: async () => [],
+    } as unknown as PrismaService;
+
+    const mockVectorStore = {
+      search: async (_kbId: string, _q: string, _k: number, docIds?: string[]) => {
+        vectorSearchCalled = true;
+        passedDocIdsToSearch = docIds;
+        return [
+          {
+            id: 'chunk-secret',
+            content: 'Confidential salary budget.',
+            score: 0.99,
+            metadata: { document_id: 'doc-secret', chunk_index: 0, page_number: 1, token_count: 4 },
+          },
+        ];
+      },
+      rerank: async (_q: string, docs: Array<{ id: string; score: number }>) => docs,
+      embedText: async () => null,
+    } as unknown as VectorStoreService;
+
+    const mockConversations = {
+      resolveOrCreate: async () => ({ conversationId: 'conv-acl', history: [] }),
+      appendTurn: async () => undefined,
+    } as unknown as ConversationService;
+
+    const service = new RagService(mockPrisma, mockVectorStore, mockConversations);
+
+    const viewerChunks = await service.retrieveChunks('kb-acl', 'salary budget', 5, 0, {
+      organizationId: 'org-1',
+      callerRole: 'VIEWER',
+    });
+
+    assert.equal(viewerChunks.length, 0);
+    assert.equal(vectorSearchCalled, false);
+
+    const adminChunks = await service.retrieveChunks('kb-acl', 'salary budget', 5, 0, {
+      organizationId: 'org-1',
+      callerRole: 'ADMIN',
+    });
+    assert.equal(adminChunks.length, 1);
+    assert.deepEqual(passedDocIdsToSearch, ['doc-secret']);
+  });
 });
 
