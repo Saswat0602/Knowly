@@ -1,6 +1,7 @@
 import { Global, Module } from '@nestjs/common';
 import { BullModule } from '@nestjs/bullmq';
 import { QueueName } from '@knowly/shared';
+import { QueueMonitorController } from './queue-monitor.controller';
 
 @Global()
 @Module({
@@ -24,6 +25,7 @@ import { QueueName } from '@knowly/shared';
       name: QueueName.CONNECTOR_SYNC,
     }),
   ],
+  controllers: [QueueMonitorController],
   exports: [BullModule],
 })
 export class QueueModule {}

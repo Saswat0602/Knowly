@@ -265,11 +265,11 @@
 ## Task 6D-6: BullMQ DLQ & Failed Job Monitor Endpoints
 **Description:** Expose admin endpoints to inspect BullMQ queue counts (`waiting`, `active`, `completed`, `failed`), view failed ingestion/connector stack traces, and batch-retry failed jobs.
 **Acceptance criteria:**
-- [ ] `GET /api/v1/queues/status` returns counts + latest failed jobs for `document-ingestion` and `connector-sync`.
-- [ ] `POST /api/v1/queues/retry-failed` (`OWNER`/`ADMIN` only) requeues failed jobs cleanly.
+- [x] `GET /api/v1/queues/status` returns counts + latest failed jobs for `document-ingestion` and `connector-sync`.
+- [x] `POST /api/v1/queues/retry-failed` (`OWNER`/`ADMIN` only) requeues failed jobs cleanly.
 **Verification:**
-- [ ] Tests pass: `pnpm --filter=api test` (`queue-monitor.controller.spec.ts`)
-- [ ] Build succeeds: `pnpm build && pnpm typecheck`
+- [x] Tests pass: `pnpm --filter=api test` (`queue-monitor.controller.spec.ts`)
+- [x] Build succeeds: `pnpm build && pnpm typecheck`
 **Dependencies:** Task 6D-1
 **Files likely touched:**
 - `apps/api/src/modules/queue/queue-monitor.controller.ts`
@@ -279,7 +279,7 @@
 ---
 
 ## Checkpoint: After Tasks 6D-5 & 6D-6
-- [ ] `pnpm --filter=api test` passes
+- [x] `pnpm --filter=api test` passes
 - [ ] Audit log and BullMQ queue monitor endpoints verified via Swagger / curl
 
 ---
