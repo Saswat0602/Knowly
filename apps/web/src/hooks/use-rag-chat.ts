@@ -14,7 +14,7 @@ import {
   RagStreamCallbacks,
   resumeRagQuery,
   streamRag,
-} from '@/lib/api-client';
+} from '@/services/rag.service';
 import { StudioChatMessage } from '@/components/studio/studio-config';
 
 const LLM_STORAGE_KEY = 'knowly_user_llm_config';

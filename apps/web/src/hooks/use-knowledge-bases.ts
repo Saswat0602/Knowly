@@ -1,25 +1,40 @@
 import * as React from 'react';
-import { KnowledgeBaseDTO, DocumentDTO, DocumentChunkDTO, DocumentStatus } from '@knowly/shared';
 import {
-  fetchKnowledgeBases,
+  DocumentChunkDTO,
+  DocumentDTO,
+  DocumentStatus,
+  EmbeddingProviderType,
+  KnowledgeBaseDTO,
+  UserRole,
+} from '@knowly/shared';
+import {
   createKnowledgeBase,
-  updateKnowledgeBase,
   deleteKnowledgeBase,
-  fetchDocuments,
-  fetchDocumentChunks,
-  uploadDocument,
-  retryDocument,
-  deleteDocument,
+  fetchKnowledgeBases,
   generateKbShareToken,
   revokeKbShareToken,
-} from '@/lib/api-client';
+  updateKnowledgeBase,
+} from '@/services/knowledge-base.service';
+import {
+  deleteDocument,
+  fetchDocumentChunks,
+  fetchDocuments,
+  retryDocument,
+  updateDocumentAcl,
+  uploadDocument,
+} from '@/services/document.service';
 
 /**
- * Manages Knowledge Base CRUD, document uploads, polling/refreshing, and chunk inspection.
+ * Manages Knowledge Base CRUD, document uploads, polling/refreshing, ACL updates, and chunk inspection.
  */
-export function useKnowledgeBases(initialKbs: KnowledgeBaseDTO[]) {
+export function useKnowledgeBases(initialKbs: KnowledgeBaseDTO[], initialSelectedKbId?: string) {
   const [kbs, setKbs] = React.useState<KnowledgeBaseDTO[]>(initialKbs);
-  const [selectedKbId, setSelectedKbId] = React.useState<string>(initialKbs[0]?.id || '');
+  const [selectedKbId, setSelectedKbId] = React.useState<string>(() => {
+    if (initialSelectedKbId && initialKbs.some((k) => k.id === initialSelectedKbId)) {
+      return initialSelectedKbId;
+    }
+    return initialKbs[0]?.id || '';
+  });
 
   const [documents, setDocuments] = React.useState<DocumentDTO[]>([]);
   const [isLoadingDocs, setIsLoadingDocs] = React.useState(false);
@@ -99,12 +114,16 @@ export function useKnowledgeBases(initialKbs: KnowledgeBaseDTO[]) {
       description?: string,
       systemPrompt?: string | null,
       defaultTemperature?: number | null,
+      embeddingProvider?: EmbeddingProviderType,
+      embeddingModel?: string,
     ) => {
       const created = await createKnowledgeBase(
         name.trim(),
         description?.trim() || undefined,
         systemPrompt !== undefined ? systemPrompt?.trim() || null : undefined,
         defaultTemperature,
+        embeddingProvider,
+        embeddingModel,
       );
       if (created) {
         setKbs((prev) => [created, ...prev]);
@@ -121,6 +140,8 @@ export function useKnowledgeBases(initialKbs: KnowledgeBaseDTO[]) {
       description?: string,
       systemPrompt?: string | null,
       defaultTemperature?: number | null,
+      embeddingProvider?: EmbeddingProviderType,
+      embeddingModel?: string,
     ) => {
       if (!selectedKbId) return null;
       const updated = await updateKnowledgeBase(
@@ -129,6 +150,8 @@ export function useKnowledgeBases(initialKbs: KnowledgeBaseDTO[]) {
         description?.trim() || undefined,
         systemPrompt !== undefined ? systemPrompt?.trim() || null : undefined,
         defaultTemperature,
+        embeddingProvider,
+        embeddingModel,
       );
       if (updated) {
         setKbs((prev) => prev.map((kb) => (kb.id === updated.id ? updated : kb)));
@@ -142,17 +165,15 @@ export function useKnowledgeBases(initialKbs: KnowledgeBaseDTO[]) {
     if (!selectedKbId) return false;
     const ok = await deleteKnowledgeBase(selectedKbId);
     if (ok) {
-      setKbs((prev) => {
-        const remaining = prev.filter((k) => k.id !== selectedKbId);
-        setSelectedKbId(remaining[0]?.id || '');
-        return remaining;
-      });
+      const remaining = kbs.filter((k) => k.id !== selectedKbId);
+      setKbs(remaining);
+      setSelectedKbId(remaining[0]?.id || '');
       setDocuments([]);
       setSelectedDocId(null);
       setSelectedDocChunks([]);
     }
     return ok;
-  }, [selectedKbId]);
+  }, [selectedKbId, kbs]);
 
   const uploadFile = React.useCallback(
     async (file: File) => {
@@ -205,6 +226,14 @@ export function useKnowledgeBases(initialKbs: KnowledgeBaseDTO[]) {
     },
     [selectedDocId],
   );
+
+  const setDocAcl = React.useCallback(async (docId: string, allowedRoles: UserRole[]) => {
+    const updated = await updateDocumentAcl(docId, allowedRoles);
+    if (updated) {
+      setDocuments((prev) => prev.map((d) => (d.id === docId ? updated : d)));
+    }
+    return updated;
+  }, []);
 
   const toggleDocScope = React.useCallback((docId: string) => {
     setScopedDocIds((prev) =>
@@ -273,6 +302,7 @@ export function useKnowledgeBases(initialKbs: KnowledgeBaseDTO[]) {
     uploadFile,
     retryDoc,
     removeDoc,
+    setDocAcl,
     inspectDoc,
     clearInspectedDoc,
     generateShareToken,

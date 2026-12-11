@@ -5,7 +5,7 @@ import {
   loginAccount,
   registerAccount,
   setStoredAuthToken,
-} from '@/lib/api-client';
+} from '@/services/auth.service';
 
 export type WorkspaceProfile = Omit<AuthSessionDTO, 'accessToken'>;
 
