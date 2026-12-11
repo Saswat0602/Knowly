@@ -224,11 +224,11 @@
 ## Task 6D-4: Monthly Workspace USD Budget Cap Guard
 **Description:** Enforce an optional `monthlyBudgetUsd` on `WorkspaceProviderConfig` by checking `UsageService.getSummary(orgId, 30)` prior to dispatching paid LLM queries.
 **Acceptance criteria:**
-- [ ] When org 30-day `estimatedCostUsd >= monthlyBudgetUsd` and provider is not `mock`, API throws HTTP `402` / `403` with a clear budget-exceeded message.
-- [ ] `MockAIProvider` requests remain unrestricted.
+- [x] When org 30-day `estimatedCostUsd >= monthlyBudgetUsd` and provider is not `mock`, API throws HTTP `402` / `403` with a clear budget-exceeded message.
+- [x] `MockAIProvider` requests remain unrestricted.
 **Verification:**
-- [ ] Tests pass: `pnpm --filter=api test` (budget exceeded vs within budget assertions)
-- [ ] Build succeeds: `pnpm build && pnpm typecheck`
+- [x] Tests pass: `pnpm --filter=api test` (budget exceeded vs within budget assertions)
+- [x] Build succeeds: `pnpm build && pnpm typecheck`
 **Dependencies:** Task 6D-3
 **Files likely touched:**
 - `apps/api/src/modules/vault/vault.controller.ts`
@@ -239,8 +239,8 @@
 ---
 
 ## Checkpoint: After Tasks 6D-3 & 6D-4
-- [ ] Vault encryption round-trip & budget cap unit tests pass
-- [ ] `pnpm build && pnpm typecheck && pnpm lint` clean
+- [x] Vault encryption round-trip & budget cap unit tests pass
+- [x] `pnpm build && pnpm typecheck && pnpm lint` clean
 
 ---
 

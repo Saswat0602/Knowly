@@ -6,6 +6,7 @@ import type { VectorStoreService } from './vector-store.service';
 import type { ConversationService } from './conversation.service';
 import type { RagCacheService } from './rag-cache.service';
 import type { VaultService } from '../vault/vault.service';
+import type { UsageService } from '../usage/usage.service';
 
 describe('RagService', () => {
   function createMocks() {
@@ -308,6 +309,62 @@ describe('RagService', () => {
 
     const fallbackProvider = await service.resolveWorkspaceLLMProvider(undefined, 'org-plain');
     assert.equal(fallbackProvider.providerName, 'mock');
+  });
+
+  it('enforces monthly workspace USD budget cap for paid providers while leaving mock unrestricted', async () => {
+    const { mockPrisma, mockVectorStore, mockConversations } = createMocks();
+    const mockVault = {
+      resolveDecryptedConfig: async () => ({
+        llmConfig: {
+          provider: 'openai' as const,
+          apiKey: 'sk-budget-test-123456',
+          model: 'gpt-4o-mini',
+        },
+        monthlyBudgetUsd: 10.0,
+      }),
+    } as unknown as VaultService;
+
+    let currentSpend = 10.25;
+    const mockUsage = {
+      getSummary: async () => ({
+        organizationId: 'org-budget',
+        windowDays: 30,
+        totalMessages: 50,
+        promptTokens: 1000,
+        completionTokens: 500,
+        totalTokens: 1500,
+        estimatedCostUsd: currentSpend,
+        avgLatencyMs: 200,
+        avgGroundednessScore: 0.9,
+      }),
+    } as unknown as UsageService;
+
+    const service = new RagService(
+      mockPrisma,
+      mockVectorStore,
+      mockConversations,
+      undefined,
+      mockVault,
+      mockUsage,
+    );
+
+    await assert.rejects(
+      () => service.resolveWorkspaceLLMProvider(undefined, 'org-budget'),
+      (err: unknown) =>
+        err instanceof Error &&
+        'getStatus' in err &&
+        (err as { getStatus: () => number }).getStatus() === 402,
+    );
+
+    const mockOverride = await service.resolveWorkspaceLLMProvider(
+      { provider: 'mock' },
+      'org-budget',
+    );
+    assert.equal(mockOverride.providerName, 'mock');
+
+    currentSpend = 4.5;
+    const okProvider = await service.resolveWorkspaceLLMProvider(undefined, 'org-budget');
+    assert.equal(okProvider.providerName, 'openai');
   });
 });
 

@@ -5,6 +5,7 @@ import {
   BadRequestException,
   BadGatewayException,
   HttpException,
+  HttpStatus,
   NotFoundException,
 } from '@nestjs/common';
 import { Prisma } from '@knowly/database';
@@ -41,7 +42,7 @@ import { VectorStoreService, VectorSearchResult } from './vector-store.service';
 import { ConversationService } from './conversation.service';
 import { RagCacheService } from './rag-cache.service';
 import { VaultService } from '../vault/vault.service';
-import { estimateTokenCostUsd } from '../usage/usage.service';
+import { estimateTokenCostUsd, UsageService } from '../usage/usage.service';
 import type { TokenUsage } from '@knowly/ai-core';
 
 export interface RetrieveOptions {
@@ -86,6 +87,7 @@ export class RagService {
     private readonly conversations: ConversationService,
     @Optional() private readonly ragCache?: RagCacheService,
     @Optional() private readonly vaultService?: VaultService,
+    @Optional() private readonly usageService?: UsageService,
   ) {
     const openRouterApiKey = process.env.OPENROUTER_API_KEY;
     const openAiApiKey = process.env.OPENAI_API_KEY;
@@ -148,24 +150,43 @@ export class RagService {
 
   /**
    * Resolves LLM provider using priority:
-   * (1) Explicit UI override -> (2) Decrypted Org Key Vault -> (3) .env / MockAIProvider.
+   * (1) Explicit UI override -> (2) Decrypted Org Key Vault -> (3) .env / MockAIProvider,
+   * and enforces monthly workspace USD budget caps prior to paid model calls.
    */
   async resolveWorkspaceLLMProvider(
     customConfig?: UserLLMConfigDTO,
     organizationId?: string,
   ): Promise<ILLMProvider> {
+    const vaultEntry =
+      organizationId && this.vaultService
+        ? await this.vaultService.resolveDecryptedConfig(organizationId)
+        : null;
+
+    let resolved: ILLMProvider;
     if (customConfig?.provider) {
-      return this.resolveLLMProvider(customConfig);
+      resolved = this.resolveLLMProvider(customConfig);
+    } else if (vaultEntry?.llmConfig?.provider) {
+      resolved = this.resolveLLMProvider(vaultEntry.llmConfig);
+    } else {
+      resolved = this.llmProvider;
     }
 
-    if (organizationId && this.vaultService) {
-      const vaultEntry = await this.vaultService.resolveDecryptedConfig(organizationId);
-      if (vaultEntry?.llmConfig?.provider) {
-        return this.resolveLLMProvider(vaultEntry.llmConfig);
+    if (
+      resolved.providerName !== 'mock' &&
+      organizationId &&
+      this.usageService &&
+      vaultEntry?.monthlyBudgetUsd !== undefined
+    ) {
+      const summary = await this.usageService.getSummary(organizationId, 30);
+      if (summary.estimatedCostUsd >= vaultEntry.monthlyBudgetUsd) {
+        throw new HttpException(
+          `Monthly workspace LLM budget cap ($${vaultEntry.monthlyBudgetUsd.toFixed(2)}) reached (30d spend: $${summary.estimatedCostUsd.toFixed(4)}). Increase monthlyBudgetUsd in Key Vault or switch to Mock provider.`,
+          HttpStatus.PAYMENT_REQUIRED,
+        );
       }
     }
 
-    return this.llmProvider;
+    return resolved;
   }
 
   formatProviderError(providerName: string, err: unknown): string {
