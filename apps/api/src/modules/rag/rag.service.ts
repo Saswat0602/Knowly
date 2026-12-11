@@ -151,16 +151,35 @@ export class RagService {
   async verifyKnowledgeBaseAccess(
     knowledgeBaseId: string,
     organizationId?: string,
-  ): Promise<void> {
+  ): Promise<{
+    id: string;
+    organizationId: string;
+    systemPrompt: string | null;
+    defaultTemperature: number | null;
+    publicShareToken: string | null;
+  }> {
     const kb = await this.prisma.knowledgeBase.findFirst({
       where: organizationId
         ? { id: knowledgeBaseId, organizationId }
         : { id: knowledgeBaseId },
-      select: { id: true },
+      select: {
+        id: true,
+        organizationId: true,
+        systemPrompt: true,
+        defaultTemperature: true,
+        publicShareToken: true,
+      },
     });
     if (!kb) {
       throw new NotFoundException(`Knowledge base with ID ${knowledgeBaseId} not found`);
     }
+    return kb;
+  }
+
+  private buildSystemPrompt(basePrompt: string, kbSystemPrompt?: string | null): string {
+    const trimmed = kbSystemPrompt?.trim();
+    if (!trimmed) return basePrompt;
+    return `KNOWLEDGE BASE PERSONA:\n${trimmed}\n\n${basePrompt}`;
   }
 
   /**
@@ -498,6 +517,7 @@ export class RagService {
     userId?: string,
   ): Promise<{
     provider: ILLMProvider;
+    temperature: number;
     conversationId?: string;
     history: ConversationHistoryTurn[];
     rewrittenQuery?: string;
@@ -506,7 +526,8 @@ export class RagService {
     stageLatencies: StageLatenciesDTO;
     cachedResult?: { hitType: 'exact' | 'semantic'; answer: string; citations: RagCitationDTO[]; groundednessScore: number; modelUsed: string; tokensUsed?: TokenUsageDTO; estimatedCostUsd?: number; stageLatencies?: StageLatenciesDTO };
   }> {
-    await this.verifyKnowledgeBaseAccess(dto.knowledgeBaseId, organizationId);
+    const kb = await this.verifyKnowledgeBaseAccess(dto.knowledgeBaseId, organizationId);
+    const temperature = kb?.defaultTemperature ?? 0.2;
     const provider = this.resolveLLMProvider(dto.llmConfig);
     const modelUsed = `${provider.providerName}/${provider.modelName}`;
 
@@ -534,6 +555,7 @@ export class RagService {
       if (cached) {
         return {
           provider,
+          temperature,
           conversationId,
           history,
           citations: cached.payload.citations,
@@ -573,13 +595,14 @@ export class RagService {
 
     const { contextText, citations } = this.contextBuilder.build(chunks);
     const messages: ChatMessage[] = [
-      { role: 'system', content: RAG_SYSTEM_PROMPT },
+      { role: 'system', content: this.buildSystemPrompt(RAG_SYSTEM_PROMPT, kb?.systemPrompt) },
       ...history.slice(-6).map((turn) => ({ role: turn.role, content: turn.content })),
       { role: 'user', content: formatRagUserMessage(dto.query, contextText) },
     ];
 
     return {
       provider,
+      temperature,
       conversationId,
       history,
       rewrittenQuery,
@@ -633,6 +656,7 @@ export class RagService {
     const startTime = Date.now();
     const {
       provider,
+      temperature,
       conversationId,
       history,
       rewrittenQuery,
@@ -676,7 +700,7 @@ export class RagService {
     try {
       const llmStart = Date.now();
       const completion = await provider.chatCompletion(messages, {
-        temperature: 0.2,
+        temperature,
         maxTokens: 1000,
       });
       const llmMs = Date.now() - llmStart;
@@ -775,6 +799,7 @@ export class RagService {
 
     const {
       provider,
+      temperature,
       conversationId,
       history,
       rewrittenQuery,
@@ -837,7 +862,7 @@ export class RagService {
     const llmStart = Date.now();
     try {
       for await (const token of provider.streamChatCompletion(messages, {
-        temperature: 0.2,
+        temperature,
         maxTokens: 1000,
         onUsage: (usage) => {
           reportedUsage = usage;

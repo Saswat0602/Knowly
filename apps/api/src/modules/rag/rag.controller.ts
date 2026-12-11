@@ -17,7 +17,7 @@ import type { Response } from 'express';
 import { RagService } from './rag.service';
 import { AgentWorkflowService } from './agent-workflow.service';
 import { ConversationService } from './conversation.service';
-import { RagQueryDto } from './rag.dto';
+import { RagQueryDto, RagResumeDto } from './rag.dto';
 import { WorkspaceAuthGuard, Workspace, WorkspaceContext } from '../auth/auth.guard';
 import { Throttle, ThrottlerGuard } from '@nestjs/throttler';
 
@@ -51,6 +51,29 @@ export class RagController {
     return this.ragService.query(dto, workspace.organizationId, workspace.userId);
   }
 
+  private async pipeSseStream(
+    res: Response,
+    stream: AsyncIterable<unknown>,
+    label: string,
+  ): Promise<void> {
+    res.setHeader('Content-Type', 'text/event-stream');
+    res.setHeader('Cache-Control', 'no-cache, no-transform');
+    res.setHeader('Connection', 'keep-alive');
+    res.setHeader('X-Accel-Buffering', 'no');
+
+    try {
+      for await (const event of stream) {
+        res.write(`data: ${JSON.stringify(event)}\n\n`);
+      }
+    } catch (err) {
+      const message = err instanceof Error ? err.message : `${label} failed`;
+      this.logger.error(`Error in ${label}: ${message}`);
+      res.write(`data: ${JSON.stringify({ type: 'error', message })}\n\n`);
+    } finally {
+      res.end();
+    }
+  }
+
   @Post('query/stream')
   @Throttle({ default: { limit: 20, ttl: 60000 } })
   @HttpCode(HttpStatus.OK)
@@ -62,27 +85,27 @@ export class RagController {
     @Res() res: Response,
     @Workspace() workspace: WorkspaceContext,
   ) {
-    res.setHeader('Content-Type', 'text/event-stream');
-    res.setHeader('Cache-Control', 'no-cache, no-transform');
-    res.setHeader('Connection', 'keep-alive');
-    res.setHeader('X-Accel-Buffering', 'no');
-
     const stream =
       dto.mode === 'agent'
         ? this.agentWorkflow.streamQuery(dto, workspace.organizationId, workspace.userId)
         : this.ragService.streamQuery(dto, workspace.organizationId, workspace.userId);
 
-    try {
-      for await (const event of stream) {
-        res.write(`data: ${JSON.stringify(event)}\n\n`);
-      }
-    } catch (err) {
-      const message = err instanceof Error ? err.message : 'Stream failed';
-      this.logger.error(`Error in queryStream: ${message}`);
-      res.write(`data: ${JSON.stringify({ type: 'error', message })}\n\n`);
-    } finally {
-      res.end();
-    }
+    await this.pipeSseStream(res, stream, 'queryStream');
+  }
+
+  @Post('query/resume')
+  @Throttle({ default: { limit: 20, ttl: 60000 } })
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Resume an interrupted LangGraph HITL agent run via SSE',
+  })
+  async resumeQuery(
+    @Body() dto: RagResumeDto,
+    @Res() res: Response,
+    @Workspace() workspace: WorkspaceContext,
+  ) {
+    const stream = this.agentWorkflow.streamResume(dto, workspace.organizationId);
+    await this.pipeSseStream(res, stream, 'resumeQuery');
   }
 
   @Get('search')

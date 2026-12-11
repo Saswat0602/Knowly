@@ -68,10 +68,20 @@ export interface KnowledgeBaseDTO {
   id: string;
   name: string;
   description?: string;
+  systemPrompt?: string;
+  defaultTemperature?: number;
+  publicShareToken?: string;
   organizationId: string;
   documentCount: number;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface PublicWidgetInfoDTO {
+  knowledgeBaseId: string;
+  name: string;
+  description?: string;
+  documentCount: number;
 }
 
 export interface DocumentMetadata {
@@ -266,6 +276,79 @@ export interface UsageSummaryDTO {
   avgGroundednessScore: number;
 }
 
+export interface UsageDailyBucketDTO {
+  date: string;
+  messages: number;
+  promptTokens: number;
+  completionTokens: number;
+  totalTokens: number;
+  estimatedCostUsd: number;
+}
+
+export interface UsageModelBreakdownDTO {
+  modelUsed: string;
+  messages: number;
+  totalTokens: number;
+  estimatedCostUsd: number;
+  avgLatencyMs: number;
+}
+
+export interface LatencyPercentilePairDTO {
+  p50Ms: number;
+  p95Ms: number;
+}
+
+export interface StageLatencyPercentilesDTO {
+  queryRewrite: LatencyPercentilePairDTO;
+  retrieval: LatencyPercentilePairDTO;
+  rerank: LatencyPercentilePairDTO;
+  totalLatency: LatencyPercentilePairDTO;
+}
+
+export interface UsageTimeseriesDTO {
+  organizationId: string;
+  knowledgeBaseId?: string;
+  windowDays: number;
+  daily: UsageDailyBucketDTO[];
+  byModel: UsageModelBreakdownDTO[];
+  percentiles: StageLatencyPercentilesDTO;
+}
+
+export interface EvaluationTestCaseDTO {
+  query: string;
+  expectedAnswerKeywords?: string[];
+  expectedCitationDocumentIds?: string[];
+}
+
+export interface EvaluationTestCaseResultDTO {
+  query: string;
+  answer: string;
+  citationDocumentIds: string[];
+  contextRecall: number;
+  citationAccuracy: number;
+  groundednessScore: number;
+  latencyMs: number;
+  passed: boolean;
+}
+
+export interface EvaluationRunDTO {
+  id: string;
+  knowledgeBaseId: string;
+  organizationId: string;
+  name: string;
+  executionMode: RagExecutionMode;
+  modelUsed?: string;
+  totalCases: number;
+  passed: number;
+  failed: number;
+  avgContextRecall: number;
+  avgCitationAccuracy: number;
+  avgGroundednessScore: number;
+  avgLatencyMs: number;
+  results: EvaluationTestCaseResultDTO[];
+  createdAt: string;
+}
+
 export interface ConversationMessageDTO {
   id: string;
   conversationId: string;
@@ -299,6 +382,7 @@ export interface RagQueryRequestDTO {
   knowledgeBaseId: string;
   query: string;
   mode?: RagExecutionMode;
+  durable?: boolean;
   maxAgentSteps?: number;
   topK?: number;
   minScore?: number;
@@ -310,6 +394,16 @@ export interface RagQueryRequestDTO {
   persistConversation?: boolean;
   history?: ConversationHistoryTurn[];
   documentIds?: string[];
+  llmConfig?: UserLLMConfigDTO;
+}
+
+export interface RagResumeRequestDTO {
+  knowledgeBaseId: string;
+  threadId: string;
+  conversationId?: string;
+  query: string;
+  approved: boolean;
+  editedArgs?: Record<string, unknown>;
   llmConfig?: UserLLMConfigDTO;
 }
 
@@ -340,6 +434,15 @@ export type RagStreamEvent =
       cacheHit?: 'exact' | 'semantic';
     }
   | { type: 'agent_step'; step: AgentStepDTO }
+  | {
+      type: 'approval_required';
+      threadId: string;
+      conversationId?: string;
+      stepId: string;
+      toolName: string;
+      toolArgs: Record<string, unknown>;
+      rationale?: string;
+    }
   | { type: 'token'; token: string }
   | { type: 'citations'; citations: RagCitationDTO[] }
   | {

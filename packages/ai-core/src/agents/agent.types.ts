@@ -18,7 +18,20 @@ export interface AgentToolDefinition {
   description: string;
   parametersDescription: string;
   parameterSchema: z.ZodType<Record<string, unknown>>;
+  requiresApproval?: boolean;
   execute: (args: Record<string, unknown>) => Promise<AgentToolExecutionResult>;
+}
+
+export interface PendingToolApproval {
+  stepId: string;
+  toolName: string;
+  toolArgs: Record<string, unknown>;
+  rationale?: string;
+}
+
+export interface ToolApprovalResumeDecision {
+  approved: boolean;
+  editedArgs?: Record<string, unknown>;
 }
 
 export const agentToolCallSchema = z.object({
@@ -59,6 +72,7 @@ export interface AgentWorkflowInput {
   query: string;
   history: ConversationHistoryTurn[];
   tools: AgentToolDefinition[];
+  systemPrompt?: string;
   maxSteps?: number;
   topK?: number;
   callbacks?: AgentExecutionCallbacks;
@@ -70,4 +84,16 @@ export interface AgentWorkflowResult {
   synthesisMessages: ChatMessage[];
   observations: AgentToolObservation[];
 }
+
+export type LangGraphExecutionOutcome =
+  | {
+      interrupted: true;
+      threadId: string;
+      approval: PendingToolApproval;
+      steps: AgentStepDTO[];
+    }
+  | {
+      interrupted: false;
+      workflow: AgentWorkflowResult;
+    };
 

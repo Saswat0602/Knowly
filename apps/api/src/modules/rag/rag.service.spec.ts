@@ -152,5 +152,62 @@ describe('RagService', () => {
     const tokens = doneEvent.tokensUsed as { totalTokens: number } | undefined;
     assert.ok(tokens && tokens.totalTokens > 0);
   });
+
+  it('prepends KB custom systemPrompt and forwards defaultTemperature to LLM provider', async () => {
+    const capturedCalls: Array<{
+      messages: Array<{ role: string; content: string }>;
+      temperature?: number;
+    }> = [];
+    const { mockPrisma, mockVectorStore, mockConversations } = createMocks();
+    (mockPrisma.knowledgeBase as unknown as { findFirst: () => Promise<unknown> }).findFirst =
+      async () => ({
+        id: 'kb-1',
+        organizationId: 'org-1',
+        systemPrompt: 'Always respond as a senior compliance auditor.',
+        defaultTemperature: 0.45,
+        publicShareToken: null,
+      });
+
+    const service = new RagService(mockPrisma, mockVectorStore, mockConversations);
+    const fakeProvider = {
+      providerName: 'openai',
+      modelName: 'gpt-4o-mini',
+      chatCompletion: async (
+        messages: Array<{ role: string; content: string }>,
+        opts?: { temperature?: number },
+      ) => {
+        capturedCalls.push({ messages, temperature: opts?.temperature });
+        return {
+          content: 'Compliant finding [1].',
+          usage: { promptTokens: 20, completionTokens: 10, totalTokens: 30 },
+        };
+      },
+      streamChatCompletion: async function* () {
+        yield 'Compliant';
+      },
+      embed: async () => [],
+    };
+    (service as unknown as { resolveLLMProvider: () => unknown }).resolveLLMProvider = () =>
+      fakeProvider;
+
+    const result = await service.query(
+      {
+        knowledgeBaseId: 'kb-1',
+        query: 'Verify compliance policy',
+        enableQueryRewrite: false,
+      },
+      'org-1',
+      'user-1',
+    );
+
+    assert.equal(result.answer, 'Compliant finding [1].');
+    assert.equal(capturedCalls.length, 1);
+    assert.equal(capturedCalls[0]?.temperature, 0.45);
+    assert.ok(
+      capturedCalls[0]?.messages[0]?.content.includes(
+        'Always respond as a senior compliance auditor.',
+      ),
+    );
+  });
 });
 

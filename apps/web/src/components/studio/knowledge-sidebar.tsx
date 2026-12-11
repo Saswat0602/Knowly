@@ -10,14 +10,19 @@ import {
   SelectTrigger,
   SelectValue,
 } from 'oryn-ui/select';
+import { Modal } from 'oryn-ui/modal';
 import { ConfirmDeleteDialog } from './confirm-delete-dialog';
 import {
+  Check,
+  Copy,
+  ExternalLink,
   FileText,
   FolderPlus,
   Pencil,
   RefreshCw,
   RotateCcw,
   Search,
+  Share2,
   Trash2,
   UploadCloud,
 } from 'lucide-react';
@@ -33,8 +38,18 @@ interface KnowledgeSidebarProps {
   isUploading: boolean;
   uploadStatus: string | null;
   onSelectKb: (kbId: string) => void;
-  onCreateKb: (name: string, description?: string) => Promise<KnowledgeBaseDTO | null>;
-  onUpdateKb: (name: string, description?: string) => Promise<KnowledgeBaseDTO | null>;
+  onCreateKb: (
+    name: string,
+    description?: string,
+    systemPrompt?: string | null,
+    defaultTemperature?: number | null,
+  ) => Promise<KnowledgeBaseDTO | null>;
+  onUpdateKb: (
+    name: string,
+    description?: string,
+    systemPrompt?: string | null,
+    defaultTemperature?: number | null,
+  ) => Promise<KnowledgeBaseDTO | null>;
   onDeleteKb: () => Promise<boolean>;
   onUploadFile: (file: File) => Promise<DocumentDTO | null>;
   onRefreshDocs: () => void;
@@ -43,6 +58,8 @@ interface KnowledgeSidebarProps {
   onClearDocScope: () => void;
   onRetryDoc: (docId: string) => void;
   onDeleteDoc: (docId: string) => Promise<boolean>;
+  onGenerateShareToken: () => Promise<KnowledgeBaseDTO | null>;
+  onRevokeShareToken: () => Promise<KnowledgeBaseDTO | null>;
 }
 
 function renderFormatBadge(format: string) {
@@ -112,11 +129,18 @@ export function KnowledgeSidebar({
   onClearDocScope,
   onRetryDoc,
   onDeleteDoc,
+  onGenerateShareToken,
+  onRevokeShareToken,
 }: KnowledgeSidebarProps) {
   const [formMode, setFormMode] = React.useState<'create' | 'edit' | null>(null);
   const [kbNameInput, setKbNameInput] = React.useState('');
   const [kbDescInput, setKbDescInput] = React.useState('');
+  const [kbSystemPromptInput, setKbSystemPromptInput] = React.useState('');
+  const [kbTempInput, setKbTempInput] = React.useState<number>(0.2);
   const [isSavingKb, setIsSavingKb] = React.useState(false);
+  const [shareModalOpen, setShareModalOpen] = React.useState(false);
+  const [isMutatingShare, setIsMutatingShare] = React.useState(false);
+  const [copiedKey, setCopiedKey] = React.useState<'url' | 'iframe' | null>(null);
   const [confirmTarget, setConfirmTarget] = React.useState<
     | { kind: 'kb'; name: string }
     | { kind: 'doc'; id: string; title: string }
@@ -140,12 +164,14 @@ export function KnowledgeSidebar({
     try {
       const ok =
         formMode === 'edit'
-          ? await onUpdateKb(kbNameInput, kbDescInput)
-          : await onCreateKb(kbNameInput, kbDescInput);
+          ? await onUpdateKb(kbNameInput, kbDescInput, kbSystemPromptInput, kbTempInput)
+          : await onCreateKb(kbNameInput, kbDescInput, kbSystemPromptInput, kbTempInput);
       if (ok) {
         setFormMode(null);
         setKbNameInput('');
         setKbDescInput('');
+        setKbSystemPromptInput('');
+        setKbTempInput(0.2);
       }
     } finally {
       setIsSavingKb(false);
@@ -170,12 +196,26 @@ export function KnowledgeSidebar({
               <>
                 <button
                   type="button"
+                  onClick={() => setShareModalOpen(true)}
+                  className={`cursor-pointer transition-colors ${
+                    activeKb.publicShareToken
+                      ? 'text-emerald-400 hover:text-emerald-300'
+                      : 'text-zinc-500 hover:text-zinc-200'
+                  }`}
+                  title="Public chat widget & embed link"
+                >
+                  <Share2 className="h-3 w-3" />
+                </button>
+                <button
+                  type="button"
                   onClick={() => {
                     if (formMode === 'edit') {
                       setFormMode(null);
                     } else {
                       setKbNameInput(activeKb.name);
                       setKbDescInput(activeKb.description || '');
+                      setKbSystemPromptInput(activeKb.systemPrompt || '');
+                      setKbTempInput(activeKb.defaultTemperature ?? 0.2);
                       setFormMode('edit');
                     }
                   }}
@@ -202,6 +242,8 @@ export function KnowledgeSidebar({
                 } else {
                   setKbNameInput('');
                   setKbDescInput('');
+                  setKbSystemPromptInput('');
+                  setKbTempInput(0.2);
                   setFormMode('create');
                 }
               }}
@@ -261,6 +303,33 @@ export function KnowledgeSidebar({
               value={kbDescInput}
               onChange={(e) => setKbDescInput(e.target.value)}
             />
+            <div className="space-y-1">
+              <label className="block text-[10px] uppercase tracking-wider text-zinc-400">
+                Assistant Persona Prompt (optional)
+              </label>
+              <textarea
+                rows={3}
+                placeholder="e.g. Respond concisely as a senior security architect..."
+                value={kbSystemPromptInput}
+                onChange={(e) => setKbSystemPromptInput(e.target.value)}
+                className="w-full rounded-md bg-zinc-950 border border-zinc-800 px-2.5 py-1.5 text-xs text-zinc-100 placeholder:text-zinc-600 focus:outline-none focus:border-zinc-600 resize-y"
+              />
+            </div>
+            <div className="space-y-1">
+              <div className="flex items-center justify-between text-[10px] text-zinc-400">
+                <span className="uppercase tracking-wider">Default Temperature</span>
+                <span className="font-mono text-zinc-200">{kbTempInput.toFixed(1)}</span>
+              </div>
+              <input
+                type="range"
+                min={0}
+                max={1}
+                step={0.1}
+                value={kbTempInput}
+                onChange={(e) => setKbTempInput(Number(e.target.value))}
+                className="w-full accent-emerald-500 cursor-pointer"
+              />
+            </div>
             <div className="flex items-center justify-end gap-1.5 pt-1">
               <Button
                 type="button"
@@ -499,6 +568,159 @@ export function KnowledgeSidebar({
           }
         }}
       />
+
+      <Modal
+        isOpen={shareModalOpen && Boolean(activeKb)}
+        onClose={() => setShareModalOpen(false)}
+        title={`Embeddable Chat Widget — ${activeKb?.name ?? ''}`}
+        size="lg"
+        backgroundColor="#12151E"
+        borderColor="#27272A"
+        textColor="#F4F4F5"
+        overlayBlur
+        className="rounded-2xl"
+      >
+        {activeKb && (
+          <div className="space-y-4 text-xs text-zinc-300">
+            <p className="text-zinc-400 leading-relaxed">
+              Generate a read-only public widget link for this Knowledge Base. Visitors can ask
+              grounded questions without workspace login; rate limits apply and private conversations
+              are never persisted.
+            </p>
+
+            {activeKb.publicShareToken ? (
+              (() => {
+                const origin =
+                  typeof window !== 'undefined' ? window.location.origin : 'http://localhost:3000';
+                const widgetUrl = `${origin}/widget/${activeKb.publicShareToken}`;
+                const iframeCode = `<iframe src="${widgetUrl}" width="420" height="620" style="border:0;border-radius:14px;" title="${activeKb.name} Assistant"></iframe>`;
+                return (
+                  <div className="space-y-3">
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between text-[11px] uppercase tracking-wider text-zinc-400">
+                        <span>Public Widget URL</span>
+                        <a
+                          href={`/widget/${activeKb.publicShareToken}`}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-1 text-emerald-400 hover:text-emerald-300 normal-case"
+                        >
+                          <span>Open Widget</span>
+                          <ExternalLink className="h-3 w-3" />
+                        </a>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <code className="flex-1 px-2.5 py-2 rounded-lg bg-[#0B0D13] border border-zinc-800 font-mono text-[11px] text-zinc-200 truncate">
+                          {widgetUrl}
+                        </code>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="secondary"
+                          onClick={() => {
+                            void navigator.clipboard.writeText(widgetUrl);
+                            setCopiedKey('url');
+                            setTimeout(() => setCopiedKey(null), 1800);
+                          }}
+                        >
+                          {copiedKey === 'url' ? (
+                            <Check className="h-3.5 w-3.5 text-emerald-400" />
+                          ) : (
+                            <Copy className="h-3.5 w-3.5" />
+                          )}
+                          <span>{copiedKey === 'url' ? 'Copied' : 'Copy'}</span>
+                        </Button>
+                      </div>
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <div className="text-[11px] uppercase tracking-wider text-zinc-400">
+                        Embed Iframe Snippet
+                      </div>
+                      <pre className="p-2.5 rounded-lg bg-[#0B0D13] border border-zinc-800 font-mono text-[11px] text-zinc-300 overflow-x-auto whitespace-pre-wrap break-all">
+                        {iframeCode}
+                      </pre>
+                      <div className="flex items-center justify-between pt-1">
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="secondary"
+                          onClick={() => {
+                            void navigator.clipboard.writeText(iframeCode);
+                            setCopiedKey('iframe');
+                            setTimeout(() => setCopiedKey(null), 1800);
+                          }}
+                        >
+                          {copiedKey === 'iframe' ? (
+                            <Check className="h-3.5 w-3.5 text-emerald-400" />
+                          ) : (
+                            <Copy className="h-3.5 w-3.5" />
+                          )}
+                          <span>{copiedKey === 'iframe' ? 'Snippet Copied' : 'Copy Embed Code'}</span>
+                        </Button>
+
+                        <div className="flex items-center gap-2">
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="ghost"
+                            disabled={isMutatingShare}
+                            onClick={async () => {
+                              setIsMutatingShare(true);
+                              try {
+                                await onGenerateShareToken();
+                              } finally {
+                                setIsMutatingShare(false);
+                              }
+                            }}
+                          >
+                            Rotate Link
+                          </Button>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="danger"
+                            disabled={isMutatingShare}
+                            onClick={async () => {
+                              setIsMutatingShare(true);
+                              try {
+                                await onRevokeShareToken();
+                              } finally {
+                                setIsMutatingShare(false);
+                              }
+                            }}
+                          >
+                            Revoke Public Access
+                          </Button>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })()
+            ) : (
+              <div className="pt-1 flex justify-end">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="primary"
+                  disabled={isMutatingShare}
+                  onClick={async () => {
+                    setIsMutatingShare(true);
+                    try {
+                      await onGenerateShareToken();
+                    } finally {
+                      setIsMutatingShare(false);
+                    }
+                  }}
+                >
+                  {isMutatingShare ? 'Generating...' : 'Enable Public Chat Widget'}
+                </Button>
+              </div>
+            )}
+          </div>
+        )}
+      </Modal>
     </aside>
   );
 }

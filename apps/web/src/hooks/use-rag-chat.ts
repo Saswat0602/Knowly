@@ -11,6 +11,8 @@ import {
   deleteConversation,
   fetchConversation,
   fetchConversations,
+  RagStreamCallbacks,
+  resumeRagQuery,
   streamRag,
 } from '@/lib/api-client';
 import { StudioChatMessage } from '@/components/studio/studio-config';
@@ -35,6 +37,7 @@ export function useRagChat(onCitationsReceived?: (citations: RagCitationDTO[]) =
   );
   const [isStreaming, setIsStreaming] = React.useState(false);
   const [executionMode, setExecutionMode] = React.useState<RagExecutionMode>('standard');
+  const [durableAgent, setDurableAgent] = React.useState<boolean>(true);
   const [topK, setTopK] = React.useState<number>(5);
   const [enableHybrid, setEnableHybrid] = React.useState<boolean>(true);
   const [llmConfig, setLlmConfig] = React.useState<UserLLMConfigDTO>(DEFAULT_LLM_CONFIG);
@@ -135,6 +138,128 @@ export function useRagChat(onCitationsReceived?: (citations: RagCitationDTO[]) =
     }
   }, []);
 
+  const buildStreamCallbacks = React.useCallback(
+    (
+      knowledgeBaseId: string,
+      botMsgId: string,
+      originalQuery: string,
+      userMsgId?: string,
+    ): RagStreamCallbacks => ({
+      onMeta: (meta) => {
+        if (meta.conversationId) {
+          setActiveConversationId(meta.conversationId);
+        }
+        if (meta.modelUsed) {
+          setMessages((prev) =>
+            prev.map((msg) =>
+              msg.id === botMsgId ? { ...msg, modelUsed: meta.modelUsed } : msg,
+            ),
+          );
+        }
+        if (meta.rewrittenQuery && userMsgId) {
+          setMessages((prev) =>
+            prev.map((msg) =>
+              msg.id === userMsgId ? { ...msg, rewrittenQuery: meta.rewrittenQuery } : msg,
+            ),
+          );
+        }
+      },
+      onAgentStep: (step: AgentStepDTO) => {
+        setMessages((prev) =>
+          prev.map((msg) => {
+            if (msg.id !== botMsgId) return msg;
+            const existing = msg.agentSteps ?? [];
+            const idx = existing.findIndex((s) => s.id === step.id);
+            const nextSteps =
+              idx >= 0
+                ? existing.map((s, i) => (i === idx ? step : s))
+                : [...existing, step];
+            return { ...msg, agentSteps: nextSteps };
+          }),
+        );
+      },
+      onApprovalRequired: (approval) => {
+        setMessages((prev) =>
+          prev.map((msg) =>
+            msg.id === botMsgId
+              ? {
+                  ...msg,
+                  pendingApproval: {
+                    ...approval,
+                    query: originalQuery,
+                  },
+                  isStreaming: false,
+                }
+              : msg,
+          ),
+        );
+        setIsStreaming(false);
+      },
+      onToken: (token: string) => {
+        setMessages((prev) =>
+          prev.map((msg) =>
+            msg.id === botMsgId ? { ...msg, content: msg.content + token } : msg,
+          ),
+        );
+      },
+      onCitations: (citations: RagCitationDTO[]) => {
+        setMessages((prev) =>
+          prev.map((msg) => (msg.id === botMsgId ? { ...msg, citations } : msg)),
+        );
+        if (citations.length > 0 && onCitationsReceived) {
+          onCitationsReceived(citations);
+        }
+      },
+      onDone: (latencyMs: number, meta) => {
+        setMessages((prev) =>
+          prev.map((msg) =>
+            msg.id === botMsgId
+              ? {
+                  ...msg,
+                  pendingApproval: undefined,
+                  latencyMs,
+                  groundednessScore: meta?.groundednessScore,
+                  modelUsed: meta?.modelUsed ?? msg.modelUsed,
+                  tokensUsed: meta?.tokensUsed,
+                  estimatedCostUsd: meta?.estimatedCostUsd,
+                  stageLatencies: meta?.stageLatencies,
+                  cacheHit: meta?.cacheHit,
+                  isStreaming: false,
+                }
+              : msg,
+          ),
+        );
+        setIsStreaming(false);
+        void loadConversations(knowledgeBaseId);
+      },
+      onError: (err: string) => {
+        setMessages((prev) =>
+          prev.map((msg) =>
+            msg.id === botMsgId
+              ? {
+                  ...msg,
+                  pendingApproval: undefined,
+                  content:
+                    msg.content || `An error occurred while querying the knowledge base: ${err}`,
+                  isStreaming: false,
+                }
+              : msg,
+          ),
+        );
+        setIsStreaming(false);
+      },
+    }),
+    [loadConversations, onCitationsReceived],
+  );
+
+  const attachableLlmConfig = React.useMemo(() => {
+    const shouldAttach =
+      Boolean(llmConfig.apiKey?.trim()) ||
+      llmConfig.provider === 'mock' ||
+      (llmConfig.provider === 'custom' && Boolean(llmConfig.baseURL?.trim()));
+    return shouldAttach ? llmConfig : undefined;
+  }, [llmConfig]);
+
   const sendQuery = React.useCallback(
     async (knowledgeBaseId: string, rawQuery: string, documentIds?: string[]) => {
       const query = rawQuery.trim();
@@ -157,15 +282,11 @@ export function useRagChat(onCitationsReceived?: (citations: RagCitationDTO[]) =
       ]);
       setIsStreaming(true);
 
-      const shouldAttachConfig =
-        Boolean(llmConfig.apiKey?.trim()) ||
-        llmConfig.provider === 'mock' ||
-        (llmConfig.provider === 'custom' && Boolean(llmConfig.baseURL?.trim()));
-
       const req: RagQueryRequestDTO = {
         knowledgeBaseId,
         query,
         mode: executionMode,
+        durable: executionMode === 'agent' ? durableAgent : false,
         maxAgentSteps: 3,
         topK,
         stream: true,
@@ -175,106 +296,51 @@ export function useRagChat(onCitationsReceived?: (citations: RagCitationDTO[]) =
         conversationId: activeConversationId,
         persistConversation: true,
         ...(documentIds && documentIds.length > 0 ? { documentIds } : {}),
-        llmConfig: shouldAttachConfig ? llmConfig : undefined,
+        llmConfig: attachableLlmConfig,
       };
 
-      await streamRag(req, {
-        onMeta: (meta) => {
-          if (meta.conversationId) {
-            setActiveConversationId(meta.conversationId);
-          }
-          if (meta.modelUsed) {
-            setMessages((prev) =>
-              prev.map((msg) =>
-                msg.id === botMsgId ? { ...msg, modelUsed: meta.modelUsed } : msg,
-              ),
-            );
-          }
-          if (meta.rewrittenQuery) {
-            setMessages((prev) =>
-              prev.map((msg) =>
-                msg.id === userMsgId ? { ...msg, rewrittenQuery: meta.rewrittenQuery } : msg,
-              ),
-            );
-          }
-        },
-        onAgentStep: (step: AgentStepDTO) => {
-          setMessages((prev) =>
-            prev.map((msg) => {
-              if (msg.id !== botMsgId) return msg;
-              const existing = msg.agentSteps ?? [];
-              const idx = existing.findIndex((s) => s.id === step.id);
-              const nextSteps =
-                idx >= 0
-                  ? existing.map((s, i) => (i === idx ? step : s))
-                  : [...existing, step];
-              return { ...msg, agentSteps: nextSteps };
-            }),
-          );
-        },
-        onToken: (token: string) => {
-          setMessages((prev) =>
-            prev.map((msg) =>
-              msg.id === botMsgId ? { ...msg, content: msg.content + token } : msg,
-            ),
-          );
-        },
-        onCitations: (citations: RagCitationDTO[]) => {
-          setMessages((prev) =>
-            prev.map((msg) => (msg.id === botMsgId ? { ...msg, citations } : msg)),
-          );
-          if (citations.length > 0 && onCitationsReceived) {
-            onCitationsReceived(citations);
-          }
-        },
-        onDone: (latencyMs: number, meta) => {
-          setMessages((prev) =>
-            prev.map((msg) =>
-              msg.id === botMsgId
-                ? {
-                    ...msg,
-                    latencyMs,
-                    groundednessScore: meta?.groundednessScore,
-                    modelUsed: meta?.modelUsed ?? msg.modelUsed,
-                    tokensUsed: meta?.tokensUsed,
-                    estimatedCostUsd: meta?.estimatedCostUsd,
-                    stageLatencies: meta?.stageLatencies,
-                    cacheHit: meta?.cacheHit,
-                    isStreaming: false,
-                  }
-                : msg,
-            ),
-          );
-          setIsStreaming(false);
-          void loadConversations(knowledgeBaseId);
-        },
-        onError: (err: string) => {
-          setMessages((prev) =>
-            prev.map((msg) =>
-              msg.id === botMsgId
-                ? {
-                    ...msg,
-                    content:
-                      msg.content || `An error occurred while querying the knowledge base: ${err}`,
-                    isStreaming: false,
-                  }
-                : msg,
-            ),
-          );
-          setIsStreaming(false);
-        },
-      });
+      await streamRag(req, buildStreamCallbacks(knowledgeBaseId, botMsgId, query, userMsgId));
     },
     [
       isStreaming,
       executionMode,
-      llmConfig,
+      durableAgent,
       topK,
       enableHybrid,
       activeConversationId,
-      onCitationsReceived,
-      loadConversations,
+      attachableLlmConfig,
+      buildStreamCallbacks,
     ],
+  );
+
+  const resolveToolApproval = React.useCallback(
+    async (knowledgeBaseId: string, messageId: string, approved: boolean) => {
+      const target = messages.find((m) => m.id === messageId);
+      const pending = target?.pendingApproval;
+      if (!pending || !knowledgeBaseId || isStreaming) return;
+
+      setMessages((prev) =>
+        prev.map((msg) =>
+          msg.id === messageId
+            ? { ...msg, pendingApproval: undefined, isStreaming: true }
+            : msg,
+        ),
+      );
+      setIsStreaming(true);
+
+      await resumeRagQuery(
+        {
+          knowledgeBaseId,
+          threadId: pending.threadId,
+          conversationId: pending.conversationId ?? activeConversationId,
+          query: pending.query,
+          approved,
+          llmConfig: attachableLlmConfig,
+        },
+        buildStreamCallbacks(knowledgeBaseId, messageId, pending.query),
+      );
+    },
+    [messages, isStreaming, activeConversationId, attachableLlmConfig, buildStreamCallbacks],
   );
 
   return {
@@ -284,6 +350,8 @@ export function useRagChat(onCitationsReceived?: (citations: RagCitationDTO[]) =
     isStreaming,
     executionMode,
     setExecutionMode,
+    durableAgent,
+    setDurableAgent,
     topK,
     setTopK,
     enableHybrid,
@@ -297,5 +365,6 @@ export function useRagChat(onCitationsReceived?: (citations: RagCitationDTO[]) =
     saveLlmConfig,
     resetLlmConfig,
     sendQuery,
+    resolveToolApproval,
   };
 }

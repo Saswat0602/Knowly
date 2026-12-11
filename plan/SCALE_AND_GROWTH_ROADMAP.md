@@ -25,11 +25,17 @@ However, the codebase currently hits specific bottlenecks when scaling to larger
 
 ## 2. Recommended Priority Roadmap
 
+> [!NOTE]
+> **Phase 6A and Phase 6B are complete & verified.** Detailed implementation plans for the phases live in `plan/`:
+> - [PHASE_6B_MCP_AND_CONNECTORS.md](file:///home/saswatranjanmohanty/Desktop/personal%20projects/ai-projects/Knowly/plan/PHASE_6B_MCP_AND_CONNECTORS.md) — ✅ DONE (Workspace API Keys, MCP Server/Client & Data Connectors)
+> - [PHASE_6C_LANGGRAPH_AND_ANALYTICS_UI.md](file:///home/saswatranjanmohanty/Desktop/personal%20projects/ai-projects/Knowly/plan/PHASE_6C_LANGGRAPH_AND_ANALYTICS_UI.md) — LangGraph Checkpoints/HITL, Eval & Analytics UI, Embeddable Widget
+> - [PHASE_6D_ENTERPRISE_AND_DEVOPS.md](file:///home/saswatranjanmohanty/Desktop/personal%20projects/ai-projects/Knowly/plan/PHASE_6D_ENTERPRISE_AND_DEVOPS.md) — RBAC, Document ACLs, Encrypted Key Vault, Audit Logs, OTel & Docker/CI
+
 ```mermaid
 flowchart LR
-    P0["Phase 6A (Quick Scale Wins)<br/>pgvector HNSW + GIN Indexes<br/>Redis Semantic Cache<br/>Exact Stream Token Usage"] --> P1["Phase 6B (MCP & Connectors)<br/>Knowly MCP Server<br/>External MCP Client<br/>URL / GitHub / Drive Sync"]
-    P1 --> P2["Phase 6C (LangGraph & UI)<br/>LangGraph Checkpoints + HITL<br/>Eval & Analytics Studio UI<br/>Embeddable Widget + SDK"]
-    P2 --> P3["Phase 6D (Enterprise & Ops)<br/>RBAC, API Keys, Key Vault<br/>OpenTelemetry + Grafana<br/>Dockerfiles + CI/CD"]
+    P0["✅ Phase 6A (DONE)<br/>pgvector HNSW + GIN Indexes<br/>Redis Semantic Cache<br/>Heading/Parent Chunking<br/>Exact Stream Token Usage"] --> P1["✅ Phase 6B (DONE)<br/>Workspace API Keys<br/>Knowly MCP Server & Client<br/>Web / GitHub Sync"]
+    P1 --> P2["Phase 6C (LangGraph & UI)<br/>LangGraph Checkpoints + HITL<br/>Eval & Analytics Studio UI<br/>Embeddable Widget + Personas"]
+    P2 --> P3["Phase 6D (Enterprise & Ops)<br/>RBAC, ACLs & Key Vault<br/>Audit Logs & DLQ Monitor<br/>OTel, Dockerfiles + CI/CD"]
 ```
 
 ---

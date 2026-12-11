@@ -2,6 +2,7 @@
 
 import * as React from 'react';
 import { AgentStepDTO, AgentStepType } from '@knowly/shared';
+import { Button } from '@knowly/ui';
 import {
   Brain,
   CheckCircle2,
@@ -12,10 +13,12 @@ import {
   Loader2,
   RefreshCw,
   SearchCheck,
+  ShieldAlert,
   Sparkles,
   Wrench,
   XCircle,
 } from 'lucide-react';
+import type { PendingToolApprovalUI } from './studio-config';
 
 interface AgentTracePanelProps {
   steps?: AgentStepDTO[];
@@ -23,6 +26,8 @@ interface AgentTracePanelProps {
   isThinkingInProgress?: boolean;
   isStreaming?: boolean;
   latencyMs?: number;
+  pendingApproval?: PendingToolApprovalUI;
+  onResolveApproval?: (approved: boolean) => void;
 }
 
 const STEP_LABELS: Record<AgentStepType, { label: string; badgeClass: string }> = {
@@ -71,6 +76,8 @@ export function AgentTracePanel({
   isThinkingInProgress,
   isStreaming,
   latencyMs,
+  pendingApproval,
+  onResolveApproval,
 }: AgentTracePanelProps) {
   const hasSteps = Boolean(steps && steps.length > 0);
   const hasThinking = Boolean(thinkingText && thinkingText.trim().length > 0);
@@ -78,29 +85,40 @@ export function AgentTracePanel({
   const userToggledRef = React.useRef(false);
 
   const runningStep = steps?.find((s) => s.status === 'running');
-  const isActivelyThinking = Boolean(runningStep || isThinkingInProgress || (isStreaming && hasSteps && latencyMs === undefined));
+  const isActivelyThinking = Boolean(
+    pendingApproval ||
+      runningStep ||
+      isThinkingInProgress ||
+      (isStreaming && hasSteps && latencyMs === undefined),
+  );
 
   React.useEffect(() => {
+    if (pendingApproval) {
+      setExpanded(true);
+      return;
+    }
     if (userToggledRef.current) return;
     if (isActivelyThinking) {
       setExpanded(true);
     } else if (!isStreaming && (hasSteps || hasThinking)) {
       setExpanded(false);
     }
-  }, [isActivelyThinking, isStreaming, hasSteps, hasThinking]);
+  }, [pendingApproval, isActivelyThinking, isStreaming, hasSteps, hasThinking]);
 
-  if (!hasSteps && !hasThinking) return null;
+  if (!hasSteps && !hasThinking && !pendingApproval) return null;
 
   const durationText =
     latencyMs !== undefined ? `${(latencyMs / 1000).toFixed(latencyMs >= 1000 ? 1 : 2)}s` : null;
 
-  const summaryTitle = isActivelyThinking
-    ? runningStep
-      ? `Thinking · ${runningStep.title}...`
-      : 'Thinking...'
-    : durationText
-      ? `Thought for ${durationText}`
-      : 'Reasoning & Thinking';
+  const summaryTitle = pendingApproval
+    ? `Approval required · ${pendingApproval.toolName}`
+    : isActivelyThinking
+      ? runningStep
+        ? `Thinking · ${runningStep.title}...`
+        : 'Thinking...'
+      : durationText
+        ? `Thought for ${durationText}`
+        : 'Reasoning & Thinking';
 
   const handleToggle = () => {
     userToggledRef.current = true;
@@ -192,6 +210,45 @@ export function AgentTracePanel({
                 </div>
               );
             })}
+
+          {pendingApproval && onResolveApproval && (
+            <div className="rounded-lg border border-amber-500/40 bg-amber-500/[0.07] p-3 space-y-2.5">
+              <div className="flex items-start gap-2">
+                <ShieldAlert className="h-4 w-4 text-amber-400 shrink-0 mt-0.5" />
+                <div className="min-w-0 flex-1 space-y-1">
+                  <div className="text-xs font-semibold text-amber-200">
+                    Confirm external tool execution: <code className="font-mono">{pendingApproval.toolName}</code>
+                  </div>
+                  {pendingApproval.rationale && (
+                    <p className="text-[11px] text-zinc-300">{pendingApproval.rationale}</p>
+                  )}
+                  <pre className="p-2 rounded bg-[#090B10] border border-zinc-800 text-[10px] font-mono text-zinc-300 overflow-x-auto">
+                    {JSON.stringify(pendingApproval.toolArgs, null, 2)}
+                  </pre>
+                </div>
+              </div>
+              <div className="flex items-center justify-end gap-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  className="text-xs h-7 text-zinc-300 hover:text-white"
+                  onClick={() => onResolveApproval(false)}
+                >
+                  Deny
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="primary"
+                  className="text-xs h-7"
+                  onClick={() => onResolveApproval(true)}
+                >
+                  Approve &amp; Continue
+                </Button>
+              </div>
+            </div>
+          )}
         </div>
       )}
     </div>

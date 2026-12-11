@@ -48,11 +48,13 @@ interface RagChatPanelProps {
   activeConversationId?: string;
   isStreaming: boolean;
   executionMode: RagExecutionMode;
+  durableAgent: boolean;
   topK: number;
   enableHybrid: boolean;
   llmConfig: UserLLMConfigDTO;
   activeCitation: RagCitationDTO | null;
   onChangeExecutionMode: (mode: RagExecutionMode) => void;
+  onToggleDurableAgent: () => void;
   onChangeTopK: (k: number) => void;
   onToggleHybrid: () => void;
   onClearDocScope: () => void;
@@ -61,6 +63,7 @@ interface RagChatPanelProps {
   onNewChat: () => void;
   onOpenSettings: () => void;
   onSendQuery: (query: string) => Promise<void>;
+  onResolveApproval: (messageId: string, approved: boolean) => Promise<void>;
   onSelectCitation: (citation: RagCitationDTO) => void;
 }
 
@@ -78,11 +81,13 @@ export function RagChatPanel({
   activeConversationId,
   isStreaming,
   executionMode,
+  durableAgent,
   topK,
   enableHybrid,
   llmConfig,
   activeCitation,
   onChangeExecutionMode,
+  onToggleDurableAgent,
   onChangeTopK,
   onToggleHybrid,
   onClearDocScope,
@@ -91,6 +96,7 @@ export function RagChatPanel({
   onNewChat,
   onOpenSettings,
   onSendQuery,
+  onResolveApproval,
   onSelectCitation,
 }: RagChatPanelProps) {
   const [inputQuery, setInputQuery] = React.useState('');
@@ -208,6 +214,21 @@ export function RagChatPanel({
               <span>Agentic</span>
             </button>
           </div>
+
+          {executionMode === 'agent' && (
+            <button
+              type="button"
+              onClick={onToggleDurableAgent}
+              className={`px-2 py-0.5 rounded border text-[11px] font-mono transition-colors cursor-pointer ${
+                durableAgent
+                  ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
+                  : 'bg-zinc-900 border-zinc-800 text-zinc-500 hover:text-zinc-300'
+              }`}
+              title="Enable LangGraph PostgresSaver checkpoints & Human-in-the-Loop approvals"
+            >
+              {durableAgent ? 'LangGraph HITL' : 'Stateless'}
+            </button>
+          )}
 
           <button
             type="button"
@@ -345,6 +366,10 @@ export function RagChatPanel({
                             isThinkingInProgress={parsed.isThinkingInProgress}
                             isStreaming={msg.isStreaming}
                             latencyMs={msg.latencyMs}
+                            pendingApproval={msg.pendingApproval}
+                            onResolveApproval={(approved) =>
+                              void onResolveApproval(msg.id, approved)
+                            }
                           />
 
                           {parsed.answerText && (

@@ -4,6 +4,8 @@ import { DocumentFormat } from '../enums/index.js';
 export const createKnowledgeBaseSchema = z.object({
   name: z.string().min(2, 'Name must be at least 2 characters').max(100),
   description: z.string().max(500).optional(),
+  systemPrompt: z.string().max(4000).nullable().optional(),
+  defaultTemperature: z.number().min(0).max(1.5).nullable().optional(),
 });
 
 export type CreateKnowledgeBaseInput = z.infer<typeof createKnowledgeBaseSchema>;

@@ -1,4 +1,5 @@
 import { Injectable, Inject, NotFoundException, Logger } from '@nestjs/common';
+import { randomBytes } from 'node:crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import {
   CreateKnowledgeBaseInput,
@@ -43,6 +44,9 @@ export class KnowledgeBaseService {
       id: string;
       name: string;
       description: string | null;
+      systemPrompt?: string | null;
+      defaultTemperature?: number | null;
+      publicShareToken?: string | null;
       organizationId: string;
       createdAt: Date;
       updatedAt: Date;
@@ -53,6 +57,9 @@ export class KnowledgeBaseService {
       id: kb.id,
       name: kb.name,
       description: kb.description ?? undefined,
+      systemPrompt: kb.systemPrompt ?? undefined,
+      defaultTemperature: kb.defaultTemperature ?? 0.2,
+      publicShareToken: kb.publicShareToken ?? undefined,
       organizationId: kb.organizationId,
       documentCount,
       createdAt: kb.createdAt.toISOString(),
@@ -98,6 +105,8 @@ export class KnowledgeBaseService {
       data: {
         name: data.name,
         description: data.description,
+        systemPrompt: data.systemPrompt?.trim() || null,
+        defaultTemperature: data.defaultTemperature ?? 0.2,
         organizationId: orgId,
       },
     });
@@ -117,6 +126,12 @@ export class KnowledgeBaseService {
       data: {
         ...(data.name !== undefined ? { name: data.name } : {}),
         ...(data.description !== undefined ? { description: data.description } : {}),
+        ...(data.systemPrompt !== undefined
+          ? { systemPrompt: data.systemPrompt?.trim() || null }
+          : {}),
+        ...(data.defaultTemperature !== undefined
+          ? { defaultTemperature: data.defaultTemperature ?? 0.2 }
+          : {}),
       },
       include: {
         _count: {
@@ -125,6 +140,31 @@ export class KnowledgeBaseService {
       },
     });
 
+    if (data.systemPrompt !== undefined || data.defaultTemperature !== undefined) {
+      await this.ragCache.invalidateKnowledgeBase(id);
+    }
+
+    return this.mapToDTO(updated, updated._count.documents);
+  }
+
+  async generateShareToken(id: string, organizationId?: string): Promise<KnowledgeBaseDTO> {
+    await this.findById(id, organizationId);
+    const token = `kbs_${randomBytes(20).toString('base64url')}`;
+    const updated = await this.prisma.knowledgeBase.update({
+      where: { id },
+      data: { publicShareToken: token },
+      include: { _count: { select: { documents: true } } },
+    });
+    return this.mapToDTO(updated, updated._count.documents);
+  }
+
+  async revokeShareToken(id: string, organizationId?: string): Promise<KnowledgeBaseDTO> {
+    await this.findById(id, organizationId);
+    const updated = await this.prisma.knowledgeBase.update({
+      where: { id },
+      data: { publicShareToken: null },
+      include: { _count: { select: { documents: true } } },
+    });
     return this.mapToDTO(updated, updated._count.documents);
   }
 

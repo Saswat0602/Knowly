@@ -8,6 +8,16 @@ import {
   UserLLMConfigDTO,
 } from '@knowly/shared';
 
+export interface PendingToolApprovalUI {
+  threadId: string;
+  conversationId?: string;
+  stepId: string;
+  toolName: string;
+  toolArgs: Record<string, unknown>;
+  rationale?: string;
+  query: string;
+}
+
 export interface StudioChatMessage {
   id: string;
   role: 'user' | 'assistant';
@@ -17,6 +27,7 @@ export interface StudioChatMessage {
   rewrittenQuery?: string;
   citations?: RagCitationDTO[];
   agentSteps?: AgentStepDTO[];
+  pendingApproval?: PendingToolApprovalUI;
   groundednessScore?: number;
   latencyMs?: number;
   tokensUsed?: TokenUsageDTO;

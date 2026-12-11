@@ -4,7 +4,7 @@ import * as React from 'react';
 import Link from 'next/link';
 import { KnowledgeBaseDTO, RagCitationDTO, UsageSummaryDTO, UserLLMConfigDTO } from '@knowly/shared';
 import { Button } from '@knowly/ui';
-import { BookOpen, Building2, Coins, FileText, LogIn, Plug, Sliders } from 'lucide-react';
+import { BookOpen, Building2, Coins, FileText, FlaskConical, BarChart3, LogIn, Plug, Sliders } from 'lucide-react';
 import { formatActiveModelDisplay } from './studio-config';
 import { KnowlyLogo } from './knowly-logo';
 import { WorkspaceProfile } from '@/hooks/use-workspace-auth';
@@ -157,6 +157,24 @@ export function StudioHeader({
             </span>
           )}
         </Button>
+
+        <Link
+          href="/evaluations"
+          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs text-zinc-400 hover:text-white hover:bg-white/[0.05] transition-colors"
+          title="RAG Evaluation Studio"
+        >
+          <FlaskConical className="h-3.5 w-3.5 text-zinc-400" />
+          <span className="hidden sm:inline">Evals</span>
+        </Link>
+
+        <Link
+          href="/analytics"
+          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs text-zinc-400 hover:text-white hover:bg-white/[0.05] transition-colors"
+          title="Usage & Latency Analytics"
+        >
+          <BarChart3 className="h-3.5 w-3.5 text-zinc-400" />
+          <span className="hidden sm:inline">Analytics</span>
+        </Link>
 
         <Link
           href="/docs"

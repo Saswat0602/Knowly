@@ -12,6 +12,7 @@ import {
   MinLength,
   ValidateNested,
   IsIn,
+  IsObject,
 } from 'class-validator';
 import { Type } from 'class-transformer';
 import {
@@ -90,6 +91,15 @@ export class RagQueryDto {
   @IsOptional()
   @IsIn(['standard', 'agent'])
   mode?: RagExecutionMode = 'standard';
+
+  @ApiPropertyOptional({
+    description: 'Enable durable LangGraph PostgresSaver checkpointing and HITL tool approvals',
+    default: false,
+  })
+  @IsOptional()
+  @Type(() => Boolean)
+  @IsBoolean()
+  durable?: boolean = false;
 
   @ApiPropertyOptional({
     description: 'Maximum Corrective RAG / tool iterations when mode=agent',
@@ -205,6 +215,36 @@ export class RagQueryDto {
     description: 'Dynamic user-configured LLM provider and credentials from UI',
     type: () => UserLLMConfigDto,
   })
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => UserLLMConfigDto)
+  llmConfig?: UserLLMConfigDto;
+}
+
+export class RagResumeDto {
+  @IsUUID('4')
+  knowledgeBaseId!: string;
+
+  @IsString()
+  @MinLength(1)
+  threadId!: string;
+
+  @IsOptional()
+  @IsUUID('4')
+  conversationId?: string;
+
+  @IsString()
+  @MinLength(1)
+  query!: string;
+
+  @Type(() => Boolean)
+  @IsBoolean()
+  approved!: boolean;
+
+  @IsOptional()
+  @IsObject()
+  editedArgs?: Record<string, unknown>;
+
   @IsOptional()
   @ValidateNested()
   @Type(() => UserLLMConfigDto)

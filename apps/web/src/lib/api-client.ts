@@ -15,10 +15,16 @@ import {
   ConversationDTO,
   CreateApiKeyResponseDTO,
   DataConnectorDTO,
+  EvaluationRunDTO,
+  EvaluationTestCaseDTO,
   McpServerConnectionDTO,
+  PublicWidgetInfoDTO,
+  RagResumeRequestDTO,
   StageLatenciesDTO,
   TokenUsageDTO,
   UsageSummaryDTO,
+  UsageTimeseriesDTO,
+  UserLLMConfigDTO,
 } from '@knowly/shared';
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000/api/v1';
@@ -137,12 +143,19 @@ export async function fetchKnowledgeBases(): Promise<KnowledgeBaseDTO[]> {
 export async function createKnowledgeBase(
   name: string,
   description?: string,
+  systemPrompt?: string | null,
+  defaultTemperature?: number | null,
 ): Promise<KnowledgeBaseDTO | null> {
   try {
     const res = await fetch(`${API_BASE_URL}/knowledge-bases`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
-      body: JSON.stringify({ name, description }),
+      body: JSON.stringify({
+        name,
+        description,
+        ...(systemPrompt !== undefined ? { systemPrompt } : {}),
+        ...(defaultTemperature !== undefined ? { defaultTemperature } : {}),
+      }),
     });
     if (!res.ok) return null;
     return (await res.json()) as KnowledgeBaseDTO;
@@ -155,12 +168,19 @@ export async function updateKnowledgeBase(
   id: string,
   name: string,
   description?: string,
+  systemPrompt?: string | null,
+  defaultTemperature?: number | null,
 ): Promise<KnowledgeBaseDTO | null> {
   try {
     const res = await fetch(`${API_BASE_URL}/knowledge-bases/${id}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
-      body: JSON.stringify({ name, description }),
+      body: JSON.stringify({
+        name,
+        description,
+        ...(systemPrompt !== undefined ? { systemPrompt } : {}),
+        ...(defaultTemperature !== undefined ? { defaultTemperature } : {}),
+      }),
     });
     if (!res.ok) return null;
     return (await res.json()) as KnowledgeBaseDTO;
@@ -178,6 +198,46 @@ export async function deleteKnowledgeBase(id: string): Promise<boolean> {
     return res.ok;
   } catch {
     return false;
+  }
+}
+
+export async function generateKbShareToken(id: string): Promise<KnowledgeBaseDTO | null> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/knowledge-bases/${id}/share-token`, {
+      method: 'POST',
+      headers: { ...getAuthHeaders() },
+    });
+    if (!res.ok) return null;
+    return (await res.json()) as KnowledgeBaseDTO;
+  } catch {
+    return null;
+  }
+}
+
+export async function revokeKbShareToken(id: string): Promise<KnowledgeBaseDTO | null> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/knowledge-bases/${id}/share-token`, {
+      method: 'DELETE',
+      headers: { ...getAuthHeaders() },
+    });
+    if (!res.ok) return null;
+    return (await res.json()) as KnowledgeBaseDTO;
+  } catch {
+    return null;
+  }
+}
+
+export async function fetchPublicWidgetInfo(
+  shareToken: string,
+): Promise<PublicWidgetInfoDTO | null> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/widget/${encodeURIComponent(shareToken)}`, {
+      cache: 'no-store',
+    });
+    if (!res.ok) return null;
+    return (await res.json()) as PublicWidgetInfoDTO;
+  } catch {
+    return null;
   }
 }
 
@@ -320,6 +380,58 @@ export async function fetchUsageSummary(
     });
     if (!res.ok) return null;
     return (await res.json()) as UsageSummaryDTO;
+  } catch {
+    return null;
+  }
+}
+
+export async function fetchUsageTimeseries(
+  knowledgeBaseId?: string,
+  days = 30,
+): Promise<UsageTimeseriesDTO | null> {
+  try {
+    const params = new URLSearchParams({ days: String(days) });
+    if (knowledgeBaseId) params.set('knowledgeBaseId', knowledgeBaseId);
+    const res = await fetch(`${API_BASE_URL}/usage/timeseries?${params.toString()}`, {
+      cache: 'no-store',
+      headers: { ...getAuthHeaders() },
+    });
+    if (!res.ok) return null;
+    return (await res.json()) as UsageTimeseriesDTO;
+  } catch {
+    return null;
+  }
+}
+
+export async function fetchEvaluationRuns(knowledgeBaseId?: string): Promise<EvaluationRunDTO[]> {
+  try {
+    const qs = knowledgeBaseId ? `?knowledgeBaseId=${encodeURIComponent(knowledgeBaseId)}` : '';
+    const res = await fetch(`${API_BASE_URL}/evaluation/runs${qs}`, {
+      cache: 'no-store',
+      headers: { ...getAuthHeaders() },
+    });
+    if (!res.ok) return [];
+    return (await res.json()) as EvaluationRunDTO[];
+  } catch {
+    return [];
+  }
+}
+
+export async function runEvaluationSuite(payload: {
+  knowledgeBaseId: string;
+  name?: string;
+  mode?: RagExecutionMode;
+  llmConfig?: UserLLMConfigDTO;
+  testCases: EvaluationTestCaseDTO[];
+}): Promise<EvaluationRunDTO | null> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/evaluation/run`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) return null;
+    return (await res.json()) as EvaluationRunDTO;
   } catch {
     return null;
   }
@@ -495,33 +607,113 @@ export async function deleteConnector(id: string): Promise<boolean> {
   }
 }
 
-export async function streamRag(
-  req: RagQueryRequestDTO,
-  callbacks: {
-    onMeta?: (meta: {
+export interface RagStreamCallbacks {
+  onMeta?: (meta: {
+    conversationId?: string;
+    rewrittenQuery?: string;
+    executionMode?: RagExecutionMode;
+    modelUsed?: string;
+  }) => void;
+  onAgentStep?: (step: AgentStepDTO) => void;
+  onApprovalRequired?: (approval: {
+    threadId: string;
+    conversationId?: string;
+    stepId: string;
+    toolName: string;
+    toolArgs: Record<string, unknown>;
+    rationale?: string;
+  }) => void;
+  onToken: (token: string) => void;
+  onCitations: (citations: RagCitationDTO[]) => void;
+  onDone: (
+    latencyMs: number,
+    meta?: {
       conversationId?: string;
-      rewrittenQuery?: string;
+      groundednessScore?: number;
       executionMode?: RagExecutionMode;
       modelUsed?: string;
-    }) => void;
-    onAgentStep?: (step: AgentStepDTO) => void;
-    onToken: (token: string) => void;
-    onCitations: (citations: RagCitationDTO[]) => void;
-    onDone: (
-      latencyMs: number,
-      meta?: {
-        conversationId?: string;
-        groundednessScore?: number;
-        executionMode?: RagExecutionMode;
-        modelUsed?: string;
-        tokensUsed?: TokenUsageDTO;
-        estimatedCostUsd?: number;
-        stageLatencies?: StageLatenciesDTO;
-        cacheHit?: 'exact' | 'semantic';
-      },
-    ) => void;
-    onError: (err: string) => void;
-  },
+      tokensUsed?: TokenUsageDTO;
+      estimatedCostUsd?: number;
+      stageLatencies?: StageLatenciesDTO;
+      cacheHit?: 'exact' | 'semantic';
+    },
+  ) => void;
+  onError: (err: string) => void;
+}
+
+async function consumeRagSseStream(
+  res: Response,
+  callbacks: RagStreamCallbacks,
+): Promise<void> {
+  if (!res.ok || !res.body) {
+    callbacks.onError(`RAG service responded with status ${res.status}`);
+    return;
+  }
+
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+
+    buffer += decoder.decode(value, { stream: true });
+    const lines = buffer.split('\n\n');
+    buffer = lines.pop() ?? '';
+
+    for (const line of lines) {
+      const trimmed = line.trim();
+      if (!trimmed.startsWith('data:')) continue;
+      const jsonStr = trimmed.replace(/^data:\s*/, '');
+      try {
+        const event = JSON.parse(jsonStr) as RagStreamEvent;
+        if (event.type === 'meta') {
+          callbacks.onMeta?.({
+            conversationId: event.conversationId,
+            rewrittenQuery: event.rewrittenQuery,
+            executionMode: event.executionMode,
+            modelUsed: event.modelUsed,
+          });
+        } else if (event.type === 'agent_step') {
+          callbacks.onAgentStep?.(event.step);
+        } else if (event.type === 'approval_required') {
+          callbacks.onApprovalRequired?.({
+            threadId: event.threadId,
+            conversationId: event.conversationId,
+            stepId: event.stepId,
+            toolName: event.toolName,
+            toolArgs: event.toolArgs,
+            rationale: event.rationale,
+          });
+        } else if (event.type === 'token') {
+          callbacks.onToken(event.token);
+        } else if (event.type === 'citations') {
+          callbacks.onCitations(event.citations);
+        } else if (event.type === 'done') {
+          callbacks.onDone(event.latencyMs, {
+            conversationId: event.conversationId,
+            groundednessScore: event.groundednessScore,
+            executionMode: event.executionMode,
+            modelUsed: event.modelUsed,
+            tokensUsed: event.tokensUsed,
+            estimatedCostUsd: event.estimatedCostUsd,
+            stageLatencies: event.stageLatencies,
+            cacheHit: event.cacheHit,
+          });
+        } else if (event.type === 'error') {
+          callbacks.onError(event.message);
+        }
+      } catch {
+        // Ignore malformed chunk
+      }
+    }
+  }
+}
+
+export async function streamRag(
+  req: RagQueryRequestDTO,
+  callbacks: RagStreamCallbacks,
 ): Promise<void> {
   try {
     const res = await fetch(`${API_BASE_URL}/rag/query/stream`, {
@@ -529,62 +721,40 @@ export async function streamRag(
       headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
       body: JSON.stringify(req),
     });
+    await consumeRagSseStream(res, callbacks);
+  } catch (err) {
+    callbacks.onError(err instanceof Error ? err.message : 'Connection failed');
+  }
+}
 
-    if (!res.ok || !res.body) {
-      callbacks.onError(`RAG service responded with status ${res.status}`);
-      return;
-    }
+export async function resumeRagQuery(
+  req: RagResumeRequestDTO,
+  callbacks: RagStreamCallbacks,
+): Promise<void> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/rag/query/resume`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+      body: JSON.stringify(req),
+    });
+    await consumeRagSseStream(res, callbacks);
+  } catch (err) {
+    callbacks.onError(err instanceof Error ? err.message : 'Resume failed');
+  }
+}
 
-    const reader = res.body.getReader();
-    const decoder = new TextDecoder();
-    let buffer = '';
-
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-
-      buffer += decoder.decode(value, { stream: true });
-      const lines = buffer.split('\n\n');
-      buffer = lines.pop() ?? '';
-
-      for (const line of lines) {
-        const trimmed = line.trim();
-        if (!trimmed.startsWith('data:')) continue;
-        const jsonStr = trimmed.replace(/^data:\s*/, '');
-        try {
-          const event = JSON.parse(jsonStr) as RagStreamEvent;
-          if (event.type === 'meta') {
-            callbacks.onMeta?.({
-              conversationId: event.conversationId,
-              rewrittenQuery: event.rewrittenQuery,
-              executionMode: event.executionMode,
-              modelUsed: event.modelUsed,
-            });
-          } else if (event.type === 'agent_step') {
-            callbacks.onAgentStep?.(event.step);
-          } else if (event.type === 'token') {
-            callbacks.onToken(event.token);
-          } else if (event.type === 'citations') {
-            callbacks.onCitations(event.citations);
-          } else if (event.type === 'done') {
-            callbacks.onDone(event.latencyMs, {
-              conversationId: event.conversationId,
-              groundednessScore: event.groundednessScore,
-              executionMode: event.executionMode,
-              modelUsed: event.modelUsed,
-              tokensUsed: event.tokensUsed,
-              estimatedCostUsd: event.estimatedCostUsd,
-              stageLatencies: event.stageLatencies,
-              cacheHit: event.cacheHit,
-            });
-          } else if (event.type === 'error') {
-            callbacks.onError(event.message);
-          }
-        } catch {
-          // Ignore malformed chunk
-        }
-      }
-    }
+export async function streamWidgetQuery(
+  shareToken: string,
+  payload: { query: string; topK?: number; history?: Array<{ role: 'user' | 'assistant'; content: string }> },
+  callbacks: RagStreamCallbacks,
+): Promise<void> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/widget/${encodeURIComponent(shareToken)}/query/stream`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    await consumeRagSseStream(res, callbacks);
   } catch (err) {
     callbacks.onError(err instanceof Error ? err.message : 'Connection failed');
   }

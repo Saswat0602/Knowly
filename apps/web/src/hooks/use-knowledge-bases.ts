@@ -10,6 +10,8 @@ import {
   uploadDocument,
   retryDocument,
   deleteDocument,
+  generateKbShareToken,
+  revokeKbShareToken,
 } from '@/lib/api-client';
 
 /**
@@ -91,22 +93,42 @@ export function useKnowledgeBases(initialKbs: KnowledgeBaseDTO[]) {
     setSelectedDocChunks([]);
   }, []);
 
-  const createKb = React.useCallback(async (name: string, description?: string) => {
-    const created = await createKnowledgeBase(name.trim(), description?.trim() || undefined);
-    if (created) {
-      setKbs((prev) => [created, ...prev]);
-      setSelectedKbId(created.id);
-    }
-    return created;
-  }, []);
+  const createKb = React.useCallback(
+    async (
+      name: string,
+      description?: string,
+      systemPrompt?: string | null,
+      defaultTemperature?: number | null,
+    ) => {
+      const created = await createKnowledgeBase(
+        name.trim(),
+        description?.trim() || undefined,
+        systemPrompt !== undefined ? systemPrompt?.trim() || null : undefined,
+        defaultTemperature,
+      );
+      if (created) {
+        setKbs((prev) => [created, ...prev]);
+        setSelectedKbId(created.id);
+      }
+      return created;
+    },
+    [],
+  );
 
   const updateKb = React.useCallback(
-    async (name: string, description?: string) => {
+    async (
+      name: string,
+      description?: string,
+      systemPrompt?: string | null,
+      defaultTemperature?: number | null,
+    ) => {
       if (!selectedKbId) return null;
       const updated = await updateKnowledgeBase(
         selectedKbId,
         name.trim(),
         description?.trim() || undefined,
+        systemPrompt !== undefined ? systemPrompt?.trim() || null : undefined,
+        defaultTemperature,
       );
       if (updated) {
         setKbs((prev) => prev.map((kb) => (kb.id === updated.id ? updated : kb)));
@@ -211,6 +233,24 @@ export function useKnowledgeBases(initialKbs: KnowledgeBaseDTO[]) {
     setSelectedDocChunks([]);
   }, []);
 
+  const generateShareToken = React.useCallback(async () => {
+    if (!selectedKbId) return null;
+    const updated = await generateKbShareToken(selectedKbId);
+    if (updated) {
+      setKbs((prev) => prev.map((kb) => (kb.id === updated.id ? updated : kb)));
+    }
+    return updated;
+  }, [selectedKbId]);
+
+  const revokeShareToken = React.useCallback(async () => {
+    if (!selectedKbId) return null;
+    const updated = await revokeKbShareToken(selectedKbId);
+    if (updated) {
+      setKbs((prev) => prev.map((kb) => (kb.id === updated.id ? updated : kb)));
+    }
+    return updated;
+  }, [selectedKbId]);
+
   return {
     kbs,
     selectedKbId,
@@ -235,6 +275,8 @@ export function useKnowledgeBases(initialKbs: KnowledgeBaseDTO[]) {
     removeDoc,
     inspectDoc,
     clearInspectedDoc,
+    generateShareToken,
+    revokeShareToken,
   };
 }
 

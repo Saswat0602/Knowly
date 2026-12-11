@@ -207,6 +207,7 @@ export class McpClientService {
           description: `[External MCP: ${conn.name}] ${toolMeta.description || toolMeta.name}`,
           parametersDescription: JSON.stringify(toolMeta.inputSchema ?? { type: 'object' }),
           parameterSchema: dynamicSchema,
+          requiresApproval: true,
           execute: async (rawArgs) => {
             try {
               const result = await this.withClient(conn, (client) =>

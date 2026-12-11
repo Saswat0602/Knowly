@@ -65,6 +65,18 @@ export class KnowledgeBaseController {
     return this.kbService.update(id, parsed.data, workspace.organizationId);
   }
 
+  @Post(':id/share-token')
+  @ApiOperation({ summary: 'Generate or rotate a public widget share token for this knowledge base' })
+  async generateShareToken(@Param('id') id: string, @Workspace() workspace: WorkspaceContext) {
+    return this.kbService.generateShareToken(id, workspace.organizationId);
+  }
+
+  @Delete(':id/share-token')
+  @ApiOperation({ summary: 'Revoke the public widget share token for this knowledge base' })
+  async revokeShareToken(@Param('id') id: string, @Workspace() workspace: WorkspaceContext) {
+    return this.kbService.revokeShareToken(id, workspace.organizationId);
+  }
+
   @Delete(':id')
   @ApiOperation({ summary: 'Delete a knowledge base, its files, and its ChromaDB collection' })
   async delete(@Param('id') id: string, @Workspace() workspace: WorkspaceContext) {

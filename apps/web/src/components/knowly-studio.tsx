@@ -156,6 +156,8 @@ export function KnowlyStudio({ initialKbs }: KnowlyStudioProps) {
           onClearDocScope={kbState.clearDocScope}
           onRetryDoc={(docId) => void kbState.retryDoc(docId)}
           onDeleteDoc={kbState.removeDoc}
+          onGenerateShareToken={kbState.generateShareToken}
+          onRevokeShareToken={kbState.revokeShareToken}
         />
 
         <RagChatPanel
@@ -167,11 +169,13 @@ export function KnowlyStudio({ initialKbs }: KnowlyStudioProps) {
           activeConversationId={ragState.activeConversationId}
           isStreaming={ragState.isStreaming}
           executionMode={ragState.executionMode}
+          durableAgent={ragState.durableAgent}
           topK={ragState.topK}
           enableHybrid={ragState.enableHybrid}
           llmConfig={ragState.llmConfig}
           activeCitation={activeCitation}
           onChangeExecutionMode={ragState.setExecutionMode}
+          onToggleDurableAgent={() => ragState.setDurableAgent(!ragState.durableAgent)}
           onChangeTopK={ragState.setTopK}
           onToggleHybrid={() => ragState.setEnableHybrid(!ragState.enableHybrid)}
           onClearDocScope={kbState.clearDocScope}
@@ -183,6 +187,9 @@ export function KnowlyStudio({ initialKbs }: KnowlyStudioProps) {
           }}
           onOpenSettings={() => setShowSettingsModal(true)}
           onSendQuery={(q) => ragState.sendQuery(kbState.selectedKbId, q, kbState.scopedDocIds)}
+          onResolveApproval={(messageId, approved) =>
+            ragState.resolveToolApproval(kbState.selectedKbId, messageId, approved)
+          }
           onSelectCitation={handleSelectCitation}
         />
 

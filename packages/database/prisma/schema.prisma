@@ -19,6 +19,7 @@ model Organization {
   apiKeys        ApiKey[]
   mcpConnections McpServerConnection[]
   dataConnectors DataConnector[]
+  evaluationRuns EvaluationRun[]
   createdAt      DateTime              @default(now()) @map("created_at")
   updatedAt      DateTime              @updatedAt @map("updated_at")
 
@@ -42,16 +43,20 @@ model User {
 }
 
 model KnowledgeBase {
-  id             String          @id @default(uuid())
-  name           String
-  description    String?
-  organizationId String          @map("organization_id")
-  organization   Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  documents      Document[]
-  conversations  Conversation[]
-  dataConnectors DataConnector[]
-  createdAt      DateTime        @default(now()) @map("created_at")
-  updatedAt      DateTime        @updatedAt @map("updated_at")
+  id                 String          @id @default(uuid())
+  name               String
+  description        String?
+  systemPrompt       String?         @db.Text @map("system_prompt")
+  defaultTemperature Float?          @default(0.2) @map("default_temperature")
+  publicShareToken   String?         @unique @map("public_share_token")
+  organizationId     String          @map("organization_id")
+  organization       Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  documents          Document[]
+  conversations      Conversation[]
+  dataConnectors     DataConnector[]
+  evaluationRuns     EvaluationRun[]
+  createdAt          DateTime        @default(now()) @map("created_at")
+  updatedAt          DateTime        @updatedAt @map("updated_at")
 
   @@index([organizationId])
   @@map("knowledge_bases")
@@ -197,5 +202,29 @@ model DataConnector {
   @@index([organizationId])
   @@index([knowledgeBaseId])
   @@map("data_connectors")
+}
+
+model EvaluationRun {
+  id                   String        @id @default(uuid())
+  knowledgeBaseId      String        @map("knowledge_base_id")
+  knowledgeBase        KnowledgeBase @relation(fields: [knowledgeBaseId], references: [id], onDelete: Cascade)
+  organizationId       String        @map("organization_id")
+  organization         Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  name                 String        @default("Evaluation Run")
+  executionMode        String        @default("standard") @map("execution_mode")
+  modelUsed            String?       @map("model_used")
+  totalCases           Int           @map("total_cases")
+  passed               Int
+  failed               Int
+  avgContextRecall     Float         @map("avg_context_recall")
+  avgCitationAccuracy  Float         @map("avg_citation_accuracy")
+  avgGroundednessScore Float         @map("avg_groundedness_score")
+  avgLatencyMs         Float         @map("avg_latency_ms")
+  resultsJson          Json          @map("results_json")
+  createdAt            DateTime      @default(now()) @map("created_at")
+
+  @@index([organizationId, createdAt])
+  @@index([knowledgeBaseId, createdAt])
+  @@map("evaluation_runs")
 }
 

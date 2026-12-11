@@ -68,5 +68,67 @@ describe('AgentWorkflowService', () => {
     assert.equal(appendedTurns.length, 1);
     assert.equal(appendedTurns[0]?.executionMode, 'agent');
   });
+
+  it('streamQuery with durable=true executes LangGraph workflow and emits done event', async () => {
+    const prevDbUrl = process.env.DATABASE_URL;
+    delete process.env.DATABASE_URL;
+
+    try {
+      const mockPrisma = {
+        document: { findMany: async () => [] },
+      } as unknown as PrismaService;
+      const mockRagService = {
+        verifyKnowledgeBaseAccess: async () => ({
+          id: 'kb-1',
+          defaultTemperature: 0.2,
+          systemPrompt: null,
+        }),
+        resolveLLMProvider: () => new MockAIProvider(),
+        retrieveChunks: async () => [
+          {
+            id: 'chunk-lg',
+            documentId: 'doc-1',
+            documentTitle: 'Architecture Spec',
+            content: 'LangGraph provides durable checkpoints.',
+            score: 0.92,
+            metadata: { chunkIndex: 0, pageNumber: 1, tokenCount: 6 },
+          },
+        ],
+        resolveStreamingUsage: () => ({
+          promptTokens: 30,
+          completionTokens: 15,
+          totalTokens: 45,
+          estimatedCostUsd: 0,
+        }),
+        formatProviderError: (provider: string, err: unknown) => `${provider}: ${String(err)}`,
+      } as unknown as RagService;
+      const mockConversations = {
+        resolveOrCreate: async () => ({ conversationId: 'conv-lg-1', history: [] }),
+        appendTurn: async () => undefined,
+      } as unknown as ConversationService;
+
+      const service = new AgentWorkflowService(mockPrisma, mockRagService, mockConversations);
+      const events: Array<Record<string, unknown>> = [];
+      for await (const ev of service.streamQuery(
+        {
+          knowledgeBaseId: 'kb-1',
+          query: 'How does LangGraph work?',
+          mode: 'agent',
+          durable: true,
+        },
+        'org-1',
+        'user-1',
+      )) {
+        events.push(ev as unknown as Record<string, unknown>);
+      }
+
+      assert.ok(events.some((e) => e.type === 'agent_step'));
+      assert.ok(events.some((e) => e.type === 'done'));
+    } finally {
+      if (prevDbUrl !== undefined) {
+        process.env.DATABASE_URL = prevDbUrl;
+      }
+    }
+  });
 });
 
