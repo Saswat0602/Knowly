@@ -212,6 +212,7 @@ export function EvaluationBuilder({
 
         <Input
           id="eval-suite-name"
+          name="suiteName"
           label="Suite Name"
           value={runName}
           onChange={(e) => setRunName(e.target.value)}
@@ -253,6 +254,8 @@ export function EvaluationBuilder({
                   )}
                 </div>
                 <Input
+                  id={`eval-case-query-${idx}`}
+                  name={`caseQuery_${idx}`}
                   placeholder="Question / test prompt"
                   value={item.query}
                   onChange={(e) =>
@@ -262,6 +265,8 @@ export function EvaluationBuilder({
                   }
                 />
                 <Input
+                  id={`eval-case-keywords-${idx}`}
+                  name={`caseKeywords_${idx}`}
                   placeholder="Expected keywords (comma-separated)"
                   value={item.keywordsCsv}
                   onChange={(e) =>

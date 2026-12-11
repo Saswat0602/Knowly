@@ -111,19 +111,19 @@ export function KnowledgeWorkspace({
         type="button"
         variant="secondary"
         size="md"
-        className="h-9 text-xs bg-white/[0.06] hover:bg-white/[0.1] border-0"
+        className="h-9 text-xs bg-white/[0.06] hover:bg-white/[0.1] border-0 whitespace-nowrap shrink-0"
         onClick={() => setCreateModalOpen(true)}
       >
-        <FolderPlus className="h-3.5 w-3.5 text-emerald-400" />
+        <FolderPlus className="h-3.5 w-3.5 text-emerald-400 shrink-0" />
         <span>New KB</span>
       </Button>
 
       {selectedKbId && (
         <Link
           href={`/?kbId=${encodeURIComponent(selectedKbId)}`}
-          className="h-9 inline-flex items-center gap-2 px-3.5 rounded-lg bg-white text-zinc-950 hover:bg-zinc-200 text-xs font-semibold transition-colors"
+          className="h-9 inline-flex items-center gap-2 px-3.5 rounded-lg bg-white text-zinc-950 hover:bg-zinc-200 text-xs font-semibold transition-colors whitespace-nowrap shrink-0"
         >
-          <MessageSquare className="h-3.5 w-3.5" />
+          <MessageSquare className="h-3.5 w-3.5 shrink-0" />
           <span>Chat with KB</span>
         </Link>
       )}

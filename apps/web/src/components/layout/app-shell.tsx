@@ -144,7 +144,7 @@ export function AppShell({
         <button
           type="button"
           onClick={() => setMobileMenuOpen(false)}
-          className="md:hidden p-2 rounded-lg text-zinc-400 hover:text-white hover:bg-white/[0.06] cursor-pointer"
+          className="lg:hidden p-2 rounded-lg text-zinc-400 hover:text-white hover:bg-white/[0.06] cursor-pointer"
           aria-label="Close navigation"
         >
           <X className="h-4 w-4" />
@@ -186,7 +186,7 @@ export function AppShell({
 
       {!sidebarSlot && <div className="flex-1" />}
 
-      <div className="p-3 pb-4 border-t border-white/[0.05] space-y-1.5 shrink-0">
+      <div className="p-3 pb-16 border-t border-white/[0.05] space-y-1.5 shrink-0">
         <button
           type="button"
           onClick={handleOpenSettings}
@@ -239,13 +239,13 @@ export function AppShell({
       }`}
     >
       {/* Desktop persistent left rail */}
-      <aside className="hidden md:flex md:w-60 shrink-0 border-r border-white/[0.05] flex-col">
+      <aside className="hidden lg:flex lg:w-60 shrink-0 border-r border-white/[0.05] flex-col">
         {railContent}
       </aside>
 
-      {/* Mobile slide-over drawer */}
+      {/* Mobile & tablet slide-over drawer */}
       {mobileMenuOpen && (
-        <div className="fixed inset-0 z-50 flex md:hidden">
+        <div className="fixed inset-0 z-50 flex lg:hidden">
           <div
             className="fixed inset-0 bg-black/70 backdrop-blur-xs"
             onClick={() => setMobileMenuOpen(false)}
@@ -258,12 +258,12 @@ export function AppShell({
 
       {/* Main Content Area */}
       <div className="flex-1 min-w-0 flex flex-col">
-        <header className="min-h-14 px-4 sm:px-6 py-2 border-b border-white/[0.05] bg-[#0B0C11]/80 backdrop-blur-sm flex flex-wrap items-center justify-between gap-3 shrink-0">
+        <header className="min-h-14 px-4 sm:px-6 py-2.5 border-b border-white/[0.05] bg-[#0B0C11]/80 backdrop-blur-sm flex flex-wrap items-center justify-between gap-3 shrink-0">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
-              className="md:hidden h-9 w-9 inline-flex items-center justify-center rounded-lg bg-white/[0.05] hover:bg-white/[0.09] text-zinc-200 cursor-pointer shrink-0"
+              className="lg:hidden h-9 w-9 inline-flex items-center justify-center rounded-lg bg-white/[0.05] hover:bg-white/[0.09] text-zinc-200 cursor-pointer shrink-0"
               aria-label="Open navigation"
             >
               <Menu className="h-4 w-4" />
@@ -271,7 +271,7 @@ export function AppShell({
             <div className="min-w-0">
               <h1 className="text-sm font-semibold text-white tracking-tight truncate">{title}</h1>
               {subtitle && (
-                <p className="text-xs text-zinc-400 truncate hidden sm:block">{subtitle}</p>
+                <p className="text-xs text-zinc-400 truncate hidden xl:block">{subtitle}</p>
               )}
             </div>
             {headerLeft}

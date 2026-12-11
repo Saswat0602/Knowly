@@ -186,6 +186,7 @@ export function DocumentsPanel({
         <div className="w-full sm:w-72">
           <Input
             id="knowledge-doc-filter"
+            name="docFilter"
             type="text"
             inputSize="sm"
             placeholder="Filter documents..."
@@ -229,11 +230,11 @@ export function DocumentsPanel({
             return (
               <div
                 key={doc.id}
-                className={`p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-colors ${
+                className={`p-4 flex flex-col md:flex-row md:items-center justify-between gap-3 transition-colors ${
                   isInspecting ? 'bg-white/[0.05]' : 'hover:bg-white/[0.02]'
                 }`}
               >
-                <div className="flex items-center gap-3 min-w-0">
+                <div className="flex items-center gap-3 min-w-0 flex-1">
                   <span
                     className={`text-[11px] font-mono font-semibold px-2 py-1 rounded-md shrink-0 ${getFormatStyle(
                       doc.format,

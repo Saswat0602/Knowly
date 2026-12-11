@@ -235,10 +235,10 @@ export function KnowlyStudio({ initialKbs, initialSelectedKbId }: KnowlyStudioPr
 
       <Link
         href={selectedKbId ? `/knowledge?kbId=${encodeURIComponent(selectedKbId)}` : '/knowledge'}
-        className="hidden sm:inline-flex h-9 items-center gap-1.5 px-3 rounded-lg bg-white/[0.04] hover:bg-white/[0.08] text-xs text-zinc-300 hover:text-white transition-colors"
+        className="hidden sm:inline-flex h-9 items-center gap-1.5 px-3 rounded-lg bg-white/[0.04] hover:bg-white/[0.08] text-xs text-zinc-300 hover:text-white transition-colors whitespace-nowrap shrink-0"
         title="Upload documents, edit persona, or manage sharing"
       >
-        <FolderOpen className="h-3.5 w-3.5 text-zinc-400" />
+        <FolderOpen className="h-3.5 w-3.5 text-zinc-400 shrink-0" />
         <span>Manage Docs</span>
       </Link>
     </div>
