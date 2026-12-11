@@ -61,6 +61,23 @@ function formatPct(value: number): string {
   return `${Math.round(value * 100)}%`;
 }
 
+const UTC_DATETIME_FORMATTER = new Intl.DateTimeFormat('en-US', {
+  month: 'short',
+  day: '2-digit',
+  year: 'numeric',
+  hour: '2-digit',
+  minute: '2-digit',
+  second: '2-digit',
+  hour12: false,
+  timeZone: 'UTC',
+});
+
+function formatUtcTimestamp(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso;
+  return `${UTC_DATETIME_FORMATTER.format(date)} UTC`;
+}
+
 function formatDelta(current: number, baseline?: number, isMs = false): string | null {
   if (baseline === undefined) return null;
   const diff = current - baseline;
@@ -508,7 +525,7 @@ export function EvaluationsStudio({ initialKbs, initialRuns }: EvaluationsStudio
                   </span>
                   <span className="font-mono text-[11px]">
                     {activeRun.modelUsed || 'mock'} ·{' '}
-                    {new Date(activeRun.createdAt).toLocaleString()}
+                    {formatUtcTimestamp(activeRun.createdAt)}
                   </span>
                 </div>
 

@@ -25,9 +25,40 @@ export class MockAIProvider implements ILLMProvider, IEmbeddingProvider {
     return userPrompt.trim();
   }
 
+  private findMatchingExternalMcpTool(userPrompt: string, query: string): string | null {
+    const toolsSection = userPrompt.split('RECENT HISTORY:')[0] ?? '';
+    const matches = [...toolsSection.matchAll(/^- (mcp_[a-z0-9_]+)\s*:/gim)];
+    if (matches.length === 0) return null;
+
+    const lowerQuery = query.toLowerCase();
+    for (const m of matches) {
+      const fullTool = m[1];
+      if (!fullTool) continue;
+      const suffix = fullTool.split('__')[1] ?? fullTool;
+      if (lowerQuery.includes(fullTool.toLowerCase()) || lowerQuery.includes(suffix.toLowerCase())) {
+        return fullTool;
+      }
+    }
+
+    if (/\b(?:mcp|external tool|approval)\b/i.test(query)) {
+      return matches[0]?.[1] ?? null;
+    }
+
+    return null;
+  }
+
   private synthesizeAgentPlannerJson(userPrompt: string): string {
     const query = this.extractUserQuestion(userPrompt);
     const toolCalls: Array<{ toolName: string; args: Record<string, unknown>; rationale: string }> = [];
+
+    const matchedMcpTool = this.findMatchingExternalMcpTool(userPrompt, query);
+    if (matchedMcpTool) {
+      toolCalls.push({
+        toolName: matchedMcpTool,
+        args: { query, input: query },
+        rationale: `Execute requested external MCP tool ${matchedMcpTool}`,
+      });
+    }
 
     if (/\b(list|what documents|which files|inventory|catalog)\b/i.test(query)) {
       toolCalls.push({
@@ -132,7 +163,12 @@ export class MockAIProvider implements ILLMProvider, IEmbeddingProvider {
       if (obsSection && !obsSection.includes('No supplementary tool outputs')) {
         const toolLines = obsSection
           .split('\n')
-          .filter((l) => l.includes('[calculate_expression]') || l.includes('[list_knowledge_documents]'));
+          .filter(
+            (l) =>
+              l.includes('[calculate_expression]') ||
+              l.includes('[list_knowledge_documents]') ||
+              l.includes('[mcp_'),
+          );
         if (toolLines.length > 0) {
           sections.push(`**Tool Results:**\n${toolLines.join('\n')}`);
         }

@@ -37,7 +37,7 @@
 **Verification:**
 - [x] Tests pass: `pnpm --filter=api test` (invalid/revoked token returns 404; no auth needed for valid token)
 - [x] Build succeeds: `pnpm build && pnpm typecheck`
-- [ ] Manual check: Open `/widget/<token>` in an unauthenticated browser tab and send a query
+- [x] Manual check: Open `/widget/<token>` in an unauthenticated browser tab and send a query
 **Dependencies:** Task 6C-1
 **Files likely touched:**
 - `packages/database/prisma/schema.prisma`
@@ -51,7 +51,7 @@
 ## Checkpoint: After Tasks 6C-1 & 6C-2
 - [x] All unit tests pass (`pnpm --filter=api test`)
 - [x] Zero type/lint/build errors (`pnpm lint && pnpm typecheck && pnpm build`)
-- [ ] Verified KB persona & unauthenticated `/widget/[token]` end-to-end
+- [x] Verified KB persona & unauthenticated `/widget/[token]` end-to-end
 
 ---
 
@@ -64,7 +64,7 @@
 **Verification:**
 - [x] Tests pass: `pnpm --filter=api test` (`evaluation.service.spec.ts`)
 - [x] Build succeeds: `pnpm build && pnpm typecheck && pnpm lint`
-- [ ] Manual check: Run a 2-case evaluation on `/evaluations` and reload page to verify persistence
+- [x] Manual check: Run a 2-case evaluation on `/evaluations` and reload page to verify persistence
 **Dependencies:** None
 **Files likely touched:**
 - `packages/database/prisma/schema.prisma`
@@ -85,7 +85,7 @@
 **Verification:**
 - [x] Tests pass: `pnpm --filter=api test` (`usage.service.spec.ts`)
 - [x] Build succeeds: `pnpm build && pnpm typecheck && pnpm lint`
-- [ ] Manual check: Open `/analytics` after running 2 queries and verify updated charts/tables
+- [x] Manual check: Open `/analytics` after running 2 queries and verify updated charts/tables
 **Dependencies:** None
 **Files likely touched:**
 - `packages/shared/src/types/index.ts`
@@ -100,7 +100,7 @@
 ## Checkpoint: After Tasks 6C-3 & 6C-4
 - [x] `pnpm lint && pnpm typecheck && pnpm build` clean
 - [x] All NestJS + Python + `ai-core` tests pass
-- [ ] `/evaluations` and `/analytics` render live PostgreSQL metrics in browser
+- [x] `/evaluations` and `/analytics` render live PostgreSQL metrics in browser
 
 ---
 
@@ -112,8 +112,8 @@
 - [x] Existing `AgentWorkflowRunner` unit tests and standard agent behavior remain unchanged when `durable` is unset/false.
 **Verification:**
 - [x] Tests pass: `node --test packages/ai-core/dist/agents/*.test.js` & `pnpm --filter=api test`
-- [ ] Build succeeds: `pnpm build && pnpm typecheck`
-- [ ] Manual check: Run a `durable: true` agent query and verify checkpoint rows in PostgreSQL
+- [x] Build succeeds: `pnpm build && pnpm typecheck`
+- [x] Manual check: Run a `durable: true` agent query and verify checkpoint rows in PostgreSQL
 **Dependencies:** None
 **Files likely touched:**
 - `packages/ai-core/package.json`
@@ -134,7 +134,7 @@
 **Verification:**
 - [x] Tests pass: `node --test packages/ai-core/dist/agents/langgraph-runner.test.js` (interrupt + resume scenario)
 - [x] Build succeeds: `pnpm build && pnpm typecheck && pnpm lint`
-- [ ] Manual check: Trigger an approval-gated MCP tool in Studio, click Approve, and observe completion
+- [x] Manual check: Trigger an approval-gated MCP tool in Studio, click Approve, and observe completion
 **Dependencies:** Task 6C-5
 **Files likely touched:**
 - `packages/shared/src/types/index.ts`
@@ -149,7 +149,7 @@
 ## Checkpoint: Phase 6C Complete
 - [x] `pnpm lint && pnpm typecheck && pnpm build` pass with 0 errors
 - [x] All unit & Python tests pass
-- [ ] Personas, Widget, `/evaluations`, `/analytics`, and LangGraph HITL verified E2E
+- [x] Personas, Widget, `/evaluations`, `/analytics`, and LangGraph HITL verified E2E
 
 ---
 
@@ -280,7 +280,7 @@
 
 ## Checkpoint: After Tasks 6D-5 & 6D-6
 - [x] `pnpm --filter=api test` passes
-- [ ] Audit log and BullMQ queue monitor endpoints verified via Swagger / curl
+- [x] Audit log and BullMQ queue monitor endpoints verified via Swagger / curl
 
 ---
 
@@ -291,7 +291,7 @@
 - [x] `VectorStoreService` forwards `x-request-id` and `traceparent` headers to Python `apps/rag-service`.
 **Verification:**
 - [x] Build succeeds: `pnpm build && pnpm typecheck`
-- [ ] Manual check: `curl http://localhost:4000/metrics` outputs Prometheus metrics after 1 RAG query
+- [x] Manual check: `curl http://localhost:4000/metrics` outputs Prometheus metrics after 1 RAG query
 **Dependencies:** None
 **Files likely touched:**
 - `apps/api/package.json`

@@ -36,27 +36,27 @@ Baseline (Phases 6A + 6B DONE)
 Tasks and checkpoints are tracked in detail in [tasks/todo.md](file:///home/saswatranjanmohanty/Desktop/personal%20projects/ai-projects/Knowly/tasks/todo.md).
 
 ### Phase 6C: Personas, Widget, Eval/Analytics UI & LangGraph
-- [ ] Task 6C-1: Per-KB Persona Prompt & Temperature Settings (M)
-- [ ] Task 6C-2: Public Share Token & Embeddable Chat Widget (M)
-- [ ] Task 6C-3: Persisted Evaluation Runs & `/evaluations` Studio UI (M)
-- [ ] Task 6C-4: Usage Timeseries, Stage Percentiles & `/analytics` UI (M)
-- [ ] Task 6C-5: LangGraph Durable Workflow Runner & `PostgresSaver` Checkpoints (M)
-- [ ] Task 6C-6: HITL Tool Approval Interrupt, `/rag/query/resume` & UI Card (M)
+- [x] Task 6C-1: Per-KB Persona Prompt & Temperature Settings (M)
+- [x] Task 6C-2: Public Share Token & Embeddable Chat Widget (M)
+- [x] Task 6C-3: Persisted Evaluation Runs & `/evaluations` Studio UI (M)
+- [x] Task 6C-4: Usage Timeseries, Stage Percentiles & `/analytics` UI (M)
+- [x] Task 6C-5: LangGraph Durable Workflow Runner & `PostgresSaver` Checkpoints (M)
+- [x] Task 6C-6: HITL Tool Approval Interrupt, `/rag/query/resume` & UI Card (M)
 
 ### Phase 6D: Enterprise Security, Audit & DevOps
-- [ ] Task 6D-1: Strict `@Roles` RBAC Decorator & Guard (S)
-- [ ] Task 6D-2: Pre-Retrieval Document-Level ACL Filtering (M)
-- [ ] Task 6D-3: AES-256-GCM Workspace Key Vault & Provider Fallback (M)
-- [ ] Task 6D-4: Monthly Workspace USD Budget Cap Guard (S)
-- [ ] Task 6D-5: Immutable `AuditLog` Recorder & Admin Query Endpoint (M)
-- [ ] Task 6D-6: BullMQ DLQ & Failed Job Monitor Endpoints (S)
-- [ ] Task 6D-7: OpenTelemetry `traceparent` Propagation & Prometheus `/metrics` (M)
-- [ ] Task 6D-8: Multi-Stage App Dockerfiles & `docker-compose.prod.yml` (M)
-- [ ] Task 6D-9: GitHub Actions CI Workflow (S)
+- [x] Task 6D-1: Strict `@Roles` RBAC Decorator & Guard (S)
+- [x] Task 6D-2: Pre-Retrieval Document-Level ACL Filtering (M)
+- [x] Task 6D-3: AES-256-GCM Workspace Key Vault & Provider Fallback (M)
+- [x] Task 6D-4: Monthly Workspace USD Budget Cap Guard (S)
+- [x] Task 6D-5: Immutable `AuditLog` Recorder & Admin Query Endpoint (M)
+- [x] Task 6D-6: BullMQ DLQ & Failed Job Monitor Endpoints (S)
+- [x] Task 6D-7: OpenTelemetry `traceparent` Propagation & Prometheus `/metrics` (M)
+- [x] Task 6D-8: Multi-Stage App Dockerfiles & `docker-compose.prod.yml` (M)
+- [x] Task 6D-9: GitHub Actions CI Workflow (S)
 
 ### Phase 6E: Extended Ingestion Ecosystem
-- [ ] Task 6E-1: Per-KB Pluggable Embedding Model & Dimension-Aware Collections (M)
-- [ ] Task 6E-2: Notion & Google Drive Sync Connectors (M)
+- [x] Task 6E-1: Per-KB Pluggable Embedding Model & Dimension-Aware Collections (M)
+- [x] Task 6E-2: Notion & Google Drive Sync Connectors (M)
 
 ## Risks and Mitigations
 
