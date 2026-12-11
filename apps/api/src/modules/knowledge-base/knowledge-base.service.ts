@@ -6,6 +6,7 @@ import {
   UpdateKnowledgeBaseInput,
   KnowledgeBaseDTO,
   DEFAULT_WORKSPACE_ORG_ID,
+  EmbeddingProviderType,
 } from '@knowly/shared';
 import { STORAGE_SERVICE, IStorageService } from '../storage/storage.interface';
 import { VectorStoreService } from '../rag/vector-store.service';
@@ -39,6 +40,40 @@ export class KnowledgeBaseService {
     return orgId;
   }
 
+  private resolveEmbeddingSettings(
+    provider?: string,
+    model?: string,
+    explicitDims?: number,
+  ): {
+    embeddingProvider: EmbeddingProviderType;
+    embeddingModel: string;
+    embeddingDimensions: number;
+  } {
+    const safeProvider: EmbeddingProviderType =
+      provider === 'openai' || provider === 'ollama' ? provider : 'local';
+    const defaultModel =
+      safeProvider === 'openai'
+        ? 'text-embedding-3-small'
+        : safeProvider === 'ollama'
+          ? 'nomic-embed-text'
+          : 'all-MiniLM-L6-v2';
+    const safeModel = model?.trim() || defaultModel;
+    const inferredDims: Record<string, number> = {
+      'all-MiniLM-L6-v2': 384,
+      'text-embedding-3-small': 1536,
+      'text-embedding-3-large': 3072,
+      'nomic-embed-text': 768,
+      'mxbai-embed-large': 1024,
+    };
+    const defaultDims = safeProvider === 'openai' ? 1536 : safeProvider === 'ollama' ? 768 : 384;
+    const embeddingDimensions =
+      explicitDims && explicitDims > 0
+        ? explicitDims
+        : (inferredDims[safeModel] ?? defaultDims);
+
+    return { embeddingProvider: safeProvider, embeddingModel: safeModel, embeddingDimensions };
+  }
+
   private mapToDTO(
     kb: {
       id: string;
@@ -47,6 +82,9 @@ export class KnowledgeBaseService {
       systemPrompt?: string | null;
       defaultTemperature?: number | null;
       publicShareToken?: string | null;
+      embeddingProvider?: string;
+      embeddingModel?: string;
+      embeddingDimensions?: number;
       organizationId: string;
       createdAt: Date;
       updatedAt: Date;
@@ -60,6 +98,9 @@ export class KnowledgeBaseService {
       systemPrompt: kb.systemPrompt ?? undefined,
       defaultTemperature: kb.defaultTemperature ?? 0.2,
       publicShareToken: kb.publicShareToken ?? undefined,
+      embeddingProvider: (kb.embeddingProvider as EmbeddingProviderType | undefined) ?? 'local',
+      embeddingModel: kb.embeddingModel ?? 'all-MiniLM-L6-v2',
+      embeddingDimensions: kb.embeddingDimensions ?? 384,
       organizationId: kb.organizationId,
       documentCount,
       createdAt: kb.createdAt.toISOString(),
@@ -101,12 +142,18 @@ export class KnowledgeBaseService {
 
   async create(data: CreateKnowledgeBaseInput, organizationId?: string): Promise<KnowledgeBaseDTO> {
     const orgId = await this.ensureOrganization(organizationId);
+    const embeddingCfg = this.resolveEmbeddingSettings(
+      data.embeddingProvider,
+      data.embeddingModel,
+      data.embeddingDimensions,
+    );
     const created = await this.prisma.knowledgeBase.create({
       data: {
         name: data.name,
         description: data.description,
         systemPrompt: data.systemPrompt?.trim() || null,
         defaultTemperature: data.defaultTemperature ?? 0.2,
+        ...embeddingCfg,
         organizationId: orgId,
       },
     });
@@ -119,7 +166,23 @@ export class KnowledgeBaseService {
     data: UpdateKnowledgeBaseInput,
     organizationId?: string,
   ): Promise<KnowledgeBaseDTO> {
-    await this.findById(id, organizationId);
+    const existing = await this.findById(id, organizationId);
+
+    const hasEmbeddingPatch =
+      data.embeddingProvider !== undefined ||
+      data.embeddingModel !== undefined ||
+      data.embeddingDimensions !== undefined;
+
+    const embeddingPatch = hasEmbeddingPatch
+      ? this.resolveEmbeddingSettings(
+          data.embeddingProvider ?? existing.embeddingProvider,
+          data.embeddingModel ??
+            (data.embeddingProvider && data.embeddingProvider !== existing.embeddingProvider
+              ? undefined
+              : existing.embeddingModel),
+          data.embeddingDimensions,
+        )
+      : {};
 
     const updated = await this.prisma.knowledgeBase.update({
       where: { id },
@@ -132,6 +195,7 @@ export class KnowledgeBaseService {
         ...(data.defaultTemperature !== undefined
           ? { defaultTemperature: data.defaultTemperature ?? 0.2 }
           : {}),
+        ...embeddingPatch,
       },
       include: {
         _count: {
@@ -140,7 +204,11 @@ export class KnowledgeBaseService {
       },
     });
 
-    if (data.systemPrompt !== undefined || data.defaultTemperature !== undefined) {
+    if (
+      data.systemPrompt !== undefined ||
+      data.defaultTemperature !== undefined ||
+      hasEmbeddingPatch
+    ) {
       await this.ragCache.invalidateKnowledgeBase(id);
     }
 

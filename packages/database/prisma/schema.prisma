@@ -48,9 +48,12 @@ model KnowledgeBase {
   id                 String          @id @default(uuid())
   name               String
   description        String?
-  systemPrompt       String?         @db.Text @map("system_prompt")
-  defaultTemperature Float?          @default(0.2) @map("default_temperature")
-  publicShareToken   String?         @unique @map("public_share_token")
+  systemPrompt        String?         @db.Text @map("system_prompt")
+  defaultTemperature  Float?          @default(0.2) @map("default_temperature")
+  publicShareToken    String?         @unique @map("public_share_token")
+  embeddingProvider   String          @default("local") @map("embedding_provider")
+  embeddingModel      String          @default("all-MiniLM-L6-v2") @map("embedding_model")
+  embeddingDimensions Int             @default(384) @map("embedding_dimensions")
   organizationId     String          @map("organization_id")
   organization       Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   documents          Document[]

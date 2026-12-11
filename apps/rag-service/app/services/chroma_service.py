@@ -1,45 +1,92 @@
 import chromadb
-from chromadb.utils import embedding_functions
 from typing import List, Dict, Any, Optional
 from app.core.config import settings
 from app.schemas.rag import ChunkItem
+from app.services.embedding_service import embedding_service, resolve_collection_name
+
 
 class ChromaService:
     def __init__(self):
-        self.embedding_fn = embedding_functions.DefaultEmbeddingFunction()
         try:
             self.client = chromadb.HttpClient(
                 host=settings.CHROMA_HOST,
-                port=settings.CHROMA_PORT
+                port=settings.CHROMA_PORT,
             )
         except Exception:
             # Fallback to in-memory client if Chroma server isn't up yet
             self.client = chromadb.Client()
 
-    def embed_texts(self, texts: List[str]) -> List[List[float]]:
-        """Generate 384-dim embeddings locally using Chroma's default all-MiniLM-L6-v2 model."""
-        if not texts:
-            return []
-        raw_embeddings = self.embedding_fn(texts)
-        return [[float(x) for x in vec] for vec in raw_embeddings]
-
-    def get_collection(self, knowledge_base_id: str):
-        collection_name = f"kb_{knowledge_base_id.replace('-', '_')}"
-        return self.client.get_or_create_collection(
-            name=collection_name,
-            embedding_function=self.embedding_fn,
-            metadata={"knowledge_base_id": knowledge_base_id, "hnsw:space": "cosine"}
+    def embed_texts(
+        self,
+        texts: List[str],
+        embedding_provider: str = "local",
+        embedding_model: str = "all-MiniLM-L6-v2",
+        api_key: Optional[str] = None,
+        base_url: Optional[str] = None,
+    ) -> List[List[float]]:
+        return embedding_service.embed_texts(
+            texts=texts,
+            embedding_provider=embedding_provider,
+            embedding_model=embedding_model,
+            api_key=api_key,
+            base_url=base_url,
         )
 
-    def add_chunks(self, knowledge_base_id: str, chunks: List[ChunkItem]) -> List[List[float]]:
+    def get_collection(
+        self,
+        knowledge_base_id: str,
+        embedding_provider: str = "local",
+        embedding_model: str = "all-MiniLM-L6-v2",
+        embedding_dimensions: int = 384,
+    ):
+        dims = embedding_service.resolve_dimensions(
+            embedding_provider=embedding_provider,
+            embedding_model=embedding_model,
+            explicit_dimensions=embedding_dimensions,
+        )
+        collection_name = resolve_collection_name(knowledge_base_id, embedding_provider, dims)
+        return self.client.get_or_create_collection(
+            name=collection_name,
+            metadata={
+                "knowledge_base_id": knowledge_base_id,
+                "embedding_provider": embedding_provider,
+                "embedding_model": embedding_model,
+                "embedding_dimensions": dims,
+                "hnsw:space": "cosine",
+            },
+        )
+
+    def add_chunks(
+        self,
+        knowledge_base_id: str,
+        chunks: List[ChunkItem],
+        embedding_provider: str = "local",
+        embedding_model: str = "all-MiniLM-L6-v2",
+        embedding_dimensions: int = 384,
+        api_key: Optional[str] = None,
+        base_url: Optional[str] = None,
+    ) -> List[List[float]]:
         if not chunks:
             return []
 
-        collection = self.get_collection(knowledge_base_id)
+        texts_to_embed = [c.embedding_text or c.content for c in chunks]
+        embeddings = self.embed_texts(
+            texts_to_embed,
+            embedding_provider=embedding_provider,
+            embedding_model=embedding_model,
+            api_key=api_key,
+            base_url=base_url,
+        )
+        actual_dims = len(embeddings[0]) if embeddings else embedding_dimensions
+        collection = self.get_collection(
+            knowledge_base_id=knowledge_base_id,
+            embedding_provider=embedding_provider,
+            embedding_model=embedding_model,
+            embedding_dimensions=actual_dims,
+        )
+
         ids = [f"{c.metadata.document_id}_chunk_{c.metadata.chunk_index}" for c in chunks]
         documents = [c.content for c in chunks]
-        texts_to_embed = [c.embedding_text or c.content for c in chunks]
-        embeddings = self.embed_texts(texts_to_embed)
         metadatas = [
             {
                 "document_id": c.metadata.document_id,
@@ -57,35 +104,48 @@ class ChromaService:
             ids=ids,
             documents=documents,
             embeddings=embeddings,
-            metadatas=metadatas
+            metadatas=metadatas,
         )
         return embeddings
 
-    def delete_document_chunks(self, knowledge_base_id: str, document_id: str) -> int:
-        """Delete all indexed vector chunks belonging to a document from ChromaDB."""
-        collection_name = f"kb_{knowledge_base_id.replace('-', '_')}"
+    def _list_kb_collection_names(self, knowledge_base_id: str) -> List[str]:
+        prefix = f"kb_{knowledge_base_id.replace('-', '_')}"
         try:
-            collection = self.client.get_collection(name=collection_name)
+            collections = self.client.list_collections()
+            names: List[str] = []
+            for col in collections:
+                col_name = col if isinstance(col, str) else getattr(col, "name", "")
+                if col_name == prefix or col_name.startswith(f"{prefix}_"):
+                    names.append(col_name)
+            return names or [prefix]
         except Exception:
-            # Collection does not exist yet (e.g., document failed before indexing)
-            return 0
+            return [prefix]
 
-        existing = collection.get(where={"document_id": document_id}, include=[])
-        existing_ids = existing.get("ids") or []
-        if not existing_ids:
-            return 0
-
-        collection.delete(where={"document_id": document_id})
-        return len(existing_ids)
+    def delete_document_chunks(self, knowledge_base_id: str, document_id: str) -> int:
+        """Delete all indexed vector chunks belonging to a document across KB collections."""
+        total_deleted = 0
+        for col_name in self._list_kb_collection_names(knowledge_base_id):
+            try:
+                collection = self.client.get_collection(name=col_name)
+                existing = collection.get(where={"document_id": document_id}, include=[])
+                existing_ids = existing.get("ids") or []
+                if existing_ids:
+                    collection.delete(where={"document_id": document_id})
+                    total_deleted += len(existing_ids)
+            except Exception:
+                continue
+        return total_deleted
 
     def delete_collection(self, knowledge_base_id: str) -> bool:
-        """Delete an entire ChromaDB collection belonging to a Knowledge Base."""
-        collection_name = f"kb_{knowledge_base_id.replace('-', '_')}"
-        try:
-            self.client.delete_collection(name=collection_name)
-            return True
-        except Exception:
-            return False
+        """Delete all ChromaDB collections belonging to a Knowledge Base."""
+        deleted_any = False
+        for col_name in self._list_kb_collection_names(knowledge_base_id):
+            try:
+                self.client.delete_collection(name=col_name)
+                deleted_any = True
+            except Exception:
+                continue
+        return deleted_any
 
     def query(
         self,
@@ -93,10 +153,30 @@ class ChromaService:
         query_text: str,
         top_k: int = 5,
         document_ids: Optional[List[str]] = None,
+        embedding_provider: str = "local",
+        embedding_model: str = "all-MiniLM-L6-v2",
+        embedding_dimensions: int = 384,
+        api_key: Optional[str] = None,
+        base_url: Optional[str] = None,
     ) -> List[Dict[str, Any]]:
-        collection = self.get_collection(knowledge_base_id)
+        collection = self.get_collection(
+            knowledge_base_id=knowledge_base_id,
+            embedding_provider=embedding_provider,
+            embedding_model=embedding_model,
+            embedding_dimensions=embedding_dimensions,
+        )
         count = collection.count()
         if count == 0:
+            return []
+
+        query_vectors = self.embed_texts(
+            [query_text],
+            embedding_provider=embedding_provider,
+            embedding_model=embedding_model,
+            api_key=api_key,
+            base_url=base_url,
+        )
+        if not query_vectors:
             return []
 
         n_results = max(1, min(top_k, count))
@@ -106,10 +186,10 @@ class ChromaService:
             else None
         )
         results = collection.query(
-            query_texts=[query_text],
+            query_embeddings=query_vectors,
             n_results=n_results,
             where=where_filter,
-            include=["documents", "metadatas", "distances"]
+            include=["documents", "metadatas", "distances"],
         )
 
         formatted = []
@@ -120,16 +200,15 @@ class ChromaService:
             distances = results["distances"][0] if results.get("distances") else []
 
             for i in range(len(ids)):
-                # Cosine distance to similarity: 1 - distance
                 dist = distances[i] if i < len(distances) else 0.0
                 score = round(max(0.0, 1.0 - dist), 4)
                 formatted.append({
                     "id": ids[i],
                     "content": docs[i] if i < len(docs) else "",
                     "metadata": metas[i] if i < len(metas) else {},
-                    "score": score
+                    "score": score,
                 })
         return formatted
 
-chroma_service = ChromaService()
 
+chroma_service = ChromaService()

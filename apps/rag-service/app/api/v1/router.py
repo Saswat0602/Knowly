@@ -19,6 +19,7 @@ from app.services.extractor import DocumentExtractor
 from app.services.web_extractor import extract_sitemap_urls, fetch_url_as_markdown
 from app.services.chunker import TextChunker
 from app.services.chroma_service import chroma_service
+from app.services.embedding_service import embedding_service, resolve_collection_name
 from app.services.reranker_service import reranker_service
 
 router = APIRouter()
@@ -65,14 +66,35 @@ async def process_document(request: DocumentProcessRequest):
         all_chunks.extend(chunks)
         chunk_counter += len(chunks)
 
-    # Step 3: Index into ChromaDB and attach 384-dim embeddings for pgvector sync
-    embeddings = chroma_service.add_chunks(request.knowledge_base_id, all_chunks)
+    # Step 3: Index into dimension-aware ChromaDB collection & attach embeddings for pgvector sync
+    try:
+        embeddings = chroma_service.add_chunks(
+            request.knowledge_base_id,
+            all_chunks,
+            embedding_provider=request.embedding_provider,
+            embedding_model=request.embedding_model,
+            embedding_dimensions=request.embedding_dimensions,
+            api_key=request.api_key,
+            base_url=request.base_url,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
     for idx, chunk in enumerate(all_chunks):
         if idx < len(embeddings):
             chunk.embedding = embeddings[idx]
 
     total_tokens = sum(c.metadata.token_count for c in all_chunks)
-    collection_name = f"kb_{request.knowledge_base_id.replace('-', '_')}"
+    dims = len(embeddings[0]) if embeddings else embedding_service.resolve_dimensions(
+        request.embedding_provider,
+        request.embedding_model,
+        request.embedding_dimensions,
+    )
+    collection_name = resolve_collection_name(
+        request.knowledge_base_id,
+        request.embedding_provider,
+        dims,
+    )
 
     return DocumentProcessResponse(
         document_id=request.document_id,
@@ -86,20 +108,45 @@ async def process_document(request: DocumentProcessRequest):
 
 @router.post("/embed", response_model=EmbedResponse)
 async def embed_texts(request: EmbedRequest):
-    """Generate 384-dim embeddings using the local sentence-transformer model."""
-    embeddings = chroma_service.embed_texts(request.texts)
-    dimensions = len(embeddings[0]) if embeddings else 384
+    """Generate embeddings using the configured embedding provider (local, openai, ollama)."""
+    try:
+        embeddings = chroma_service.embed_texts(
+            request.texts,
+            embedding_provider=request.embedding_provider,
+            embedding_model=request.embedding_model,
+            api_key=request.api_key,
+            base_url=request.base_url,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    dimensions = (
+        len(embeddings[0])
+        if embeddings
+        else embedding_service.resolve_dimensions(
+            request.embedding_provider,
+            request.embedding_model,
+            request.embedding_dimensions,
+        )
+    )
     return EmbedResponse(embeddings=embeddings, dimensions=dimensions)
 
 @router.post("/search", response_model=SearchResponse)
 async def search_vectors(query: SearchQuery):
-    """Semantic vector search against ChromaDB collection."""
-    results = chroma_service.query(
-        knowledge_base_id=query.knowledge_base_id,
-        query_text=query.query,
-        top_k=query.top_k,
-        document_ids=query.document_ids,
-    )
+    """Semantic vector search against dimension-aware ChromaDB collection."""
+    try:
+        results = chroma_service.query(
+            knowledge_base_id=query.knowledge_base_id,
+            query_text=query.query,
+            top_k=query.top_k,
+            document_ids=query.document_ids,
+            embedding_provider=query.embedding_provider,
+            embedding_model=query.embedding_model,
+            embedding_dimensions=query.embedding_dimensions,
+            api_key=query.api_key,
+            base_url=query.base_url,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
 
     items = [
         SearchResultItem(

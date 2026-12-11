@@ -6,6 +6,9 @@ export const createKnowledgeBaseSchema = z.object({
   description: z.string().max(500).optional(),
   systemPrompt: z.string().max(4000).nullable().optional(),
   defaultTemperature: z.number().min(0).max(1.5).nullable().optional(),
+  embeddingProvider: z.enum(['local', 'openai', 'ollama']).optional(),
+  embeddingModel: z.string().min(1).max(120).optional(),
+  embeddingDimensions: z.number().int().min(64).max(4096).optional(),
 });
 
 export type CreateKnowledgeBaseInput = z.infer<typeof createKnowledgeBaseSchema>;

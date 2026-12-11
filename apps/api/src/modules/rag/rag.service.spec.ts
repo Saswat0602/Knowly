@@ -366,5 +366,63 @@ describe('RagService', () => {
     const okProvider = await service.resolveWorkspaceLLMProvider(undefined, 'org-budget');
     assert.equal(okProvider.providerName, 'openai');
   });
+
+  it('forwards KB embeddingProvider, embeddingModel, and embeddingDimensions to VectorStoreService and skips 384-dim pgvector when dims != 384', async () => {
+    let passedEmbeddingOptions: Record<string, unknown> | undefined;
+    let pgRawCalled = false;
+
+    const mockPrisma = {
+      knowledgeBase: {
+        findFirst: async () => ({
+          id: 'kb-1536',
+          organizationId: 'org-1',
+          systemPrompt: null,
+          defaultTemperature: 0.2,
+          publicShareToken: null,
+          embeddingProvider: 'openai',
+          embeddingModel: 'text-embedding-3-small',
+          embeddingDimensions: 1536,
+        }),
+      },
+      document: {
+        findMany: async () => [{ id: 'doc-1', title: '1536-dim Spec' }],
+      },
+      $queryRaw: async () => {
+        pgRawCalled = true;
+        return [];
+      },
+    } as unknown as PrismaService;
+
+    const mockVectorStore = {
+      search: async (
+        _kbId: string,
+        _q: string,
+        _topK: number,
+        _docIds?: string[],
+        embeddingOpts?: Record<string, unknown>,
+      ) => {
+        passedEmbeddingOptions = embeddingOpts;
+        return [];
+      },
+      rerank: async (_q: string, docs: Array<{ id: string; score: number }>) => docs,
+      embedText: async () => null,
+    } as unknown as VectorStoreService;
+
+    const mockConversations = {
+      resolveOrCreate: async () => ({ conversationId: 'conv-1', history: [] }),
+      appendTurn: async () => undefined,
+    } as unknown as ConversationService;
+
+    const service = new RagService(mockPrisma, mockVectorStore, mockConversations);
+    await service.retrieveChunks('kb-1536', 'dimension test', 5, 0, {
+      enableHybrid: false,
+      organizationId: 'org-1',
+    });
+
+    assert.equal(passedEmbeddingOptions?.embeddingProvider, 'openai');
+    assert.equal(passedEmbeddingOptions?.embeddingModel, 'text-embedding-3-small');
+    assert.equal(passedEmbeddingOptions?.embeddingDimensions, 1536);
+    assert.equal(pgRawCalled, false);
+  });
 });
 

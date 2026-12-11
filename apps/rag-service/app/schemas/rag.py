@@ -20,11 +20,17 @@ class ChunkItem(BaseModel):
 
 class EmbedRequest(BaseModel):
     texts: List[str] = Field(min_length=1, max_length=64)
+    embedding_provider: str = "local"
+    embedding_model: str = "all-MiniLM-L6-v2"
+    embedding_dimensions: Optional[int] = None
+    api_key: Optional[str] = None
+    base_url: Optional[str] = None
 
 
 class EmbedResponse(BaseModel):
     embeddings: List[List[float]]
     dimensions: int
+
 
 class DocumentProcessRequest(BaseModel):
     document_id: str
@@ -36,6 +42,11 @@ class DocumentProcessRequest(BaseModel):
     format: str = "PDF"  # PDF, DOCX, TXT, MARKDOWN
     chunk_size: int = 800
     chunk_overlap: int = 80
+    embedding_provider: str = "local"
+    embedding_model: str = "all-MiniLM-L6-v2"
+    embedding_dimensions: int = 384
+    api_key: Optional[str] = None
+    base_url: Optional[str] = None
 
 class DocumentProcessResponse(BaseModel):
     document_id: str
@@ -51,6 +62,11 @@ class SearchQuery(BaseModel):
     query: str
     top_k: int = Field(default=5, ge=1, le=50)
     document_ids: Optional[List[str]] = None
+    embedding_provider: str = "local"
+    embedding_model: str = "all-MiniLM-L6-v2"
+    embedding_dimensions: int = 384
+    api_key: Optional[str] = None
+    base_url: Optional[str] = None
 
 class SearchResultItem(BaseModel):
     id: str

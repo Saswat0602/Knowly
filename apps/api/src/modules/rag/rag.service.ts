@@ -206,6 +206,9 @@ export class RagService {
     systemPrompt: string | null;
     defaultTemperature: number | null;
     publicShareToken: string | null;
+    embeddingProvider?: string;
+    embeddingModel?: string;
+    embeddingDimensions?: number;
   }> {
     const kb = await this.prisma.knowledgeBase.findFirst({
       where: organizationId
@@ -217,6 +220,9 @@ export class RagService {
         systemPrompt: true,
         defaultTemperature: true,
         publicShareToken: true,
+        embeddingProvider: true,
+        embeddingModel: true,
+        embeddingDimensions: true,
       },
     });
     if (!kb) {
@@ -474,7 +480,20 @@ export class RagService {
     minScore = 0.0,
     options?: RetrieveOptions,
   ): Promise<RetrievedChunk[]> {
-    await this.verifyKnowledgeBaseAccess(knowledgeBaseId, options?.organizationId);
+    const kb = await this.verifyKnowledgeBaseAccess(knowledgeBaseId, options?.organizationId);
+    const embeddingProvider = kb?.embeddingProvider ?? 'local';
+    const embeddingModel = kb?.embeddingModel ?? 'all-MiniLM-L6-v2';
+    const embeddingDimensions = kb?.embeddingDimensions ?? 384;
+
+    let embeddingApiKey: string | undefined;
+    if (embeddingProvider === 'openai' && kb?.organizationId && this.vaultService) {
+      const vaultEntry = await this.vaultService
+        .resolveDecryptedConfig(kb.organizationId)
+        .catch(() => null);
+      if (vaultEntry?.llmConfig?.provider === 'openai') {
+        embeddingApiKey = vaultEntry.llmConfig.apiKey;
+      }
+    }
 
     const candidateK = Math.max(topK * 2, 10);
     const enableHybrid = options?.enableHybrid !== false;
@@ -497,7 +516,12 @@ export class RagService {
     const retrievalStart = Date.now();
     // 1. Run semantic vector search (ChromaDB) and keyword FTS in parallel
     const [chromaResults, keywordRaw] = await Promise.all([
-      this.vectorStore.search(knowledgeBaseId, query, candidateK, documentIds),
+      this.vectorStore.search(knowledgeBaseId, query, candidateK, documentIds, {
+        embeddingProvider,
+        embeddingModel,
+        embeddingDimensions,
+        apiKey: embeddingApiKey,
+      }),
       enableHybrid
         ? this.retrieveKeywordChunks(knowledgeBaseId, query, candidateK, documentIds, callerRole)
         : Promise.resolve([]),
@@ -505,8 +529,8 @@ export class RagService {
 
     let semanticRaw: VectorSearchResult[] = chromaResults ?? [];
 
-    // 2. If ChromaDB returned empty or was unavailable, query pgvector in PostgreSQL directly
-    if (chromaResults === null || semanticRaw.length === 0) {
+    // 2. If ChromaDB returned empty or was unavailable, query pgvector in PostgreSQL directly (384-dim only)
+    if (embeddingDimensions === 384 && (chromaResults === null || semanticRaw.length === 0)) {
       const pgVectorHits = await this.retrievePgVectorChunks(
         knowledgeBaseId,
         query,

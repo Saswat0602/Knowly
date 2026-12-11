@@ -64,6 +64,8 @@ export interface AuthSessionDTO {
   };
 }
 
+export type EmbeddingProviderType = 'local' | 'openai' | 'ollama';
+
 export interface KnowledgeBaseDTO {
   id: string;
   name: string;
@@ -71,6 +73,9 @@ export interface KnowledgeBaseDTO {
   systemPrompt?: string;
   defaultTemperature?: number;
   publicShareToken?: string;
+  embeddingProvider?: EmbeddingProviderType;
+  embeddingModel?: string;
+  embeddingDimensions?: number;
   organizationId: string;
   documentCount: number;
   createdAt: string;

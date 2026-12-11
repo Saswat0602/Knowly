@@ -345,11 +345,11 @@
 ## Task 6E-1: Per-KB Pluggable Embedding Model & Dimension-Aware Collections
 **Description:** Allow Knowledge Bases to specify an `embeddingProvider` / `embeddingModel` (e.g. `local/all-MiniLM-L6-v2` 384-dim or `openai/text-embedding-3-small` 1536-dim) with collection isolation in ChromaDB and dimension-aware queries.
 **Acceptance criteria:**
-- [ ] `KnowledgeBase` stores `embeddingProvider`, `embeddingModel`, and `embeddingDimensions` (defaulting to `local` / `384` for full backwards compatibility).
-- [ ] `apps/rag-service` `/embed` and `/process-document` support routing to the KB's configured embedding model and store into model-tagged Chroma collections.
+- [x] `KnowledgeBase` stores `embeddingProvider`, `embeddingModel`, and `embeddingDimensions` (defaulting to `local` / `384` for full backwards compatibility).
+- [x] `apps/rag-service` `/embed` and `/process-document` support routing to the KB's configured embedding model and store into model-tagged Chroma collections.
 **Verification:**
-- [ ] Tests pass: `cd apps/rag-service && .venv/bin/pytest -v` + `pnpm --filter=api test`
-- [ ] Build succeeds: `pnpm build && pnpm typecheck`
+- [x] Tests pass: `cd apps/rag-service && .venv/bin/pytest -v` + `pnpm --filter=api test`
+- [x] Build succeeds: `pnpm build && pnpm typecheck`
 **Dependencies:** Task 6D-3 (for workspace API keys when using OpenAI embeddings)
 **Files likely touched:**
 - `packages/database/prisma/schema.prisma`

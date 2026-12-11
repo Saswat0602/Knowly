@@ -110,6 +110,15 @@ export async function indexDocumentBytes(params: {
   pythonServiceBaseUrl: string;
   cacheRedis: Redis;
 }): Promise<{ chunkCount: number; totalTokens: number }> {
+  const kb = await prisma.knowledgeBase.findUnique({
+    where: { id: params.knowledgeBaseId },
+    select: {
+      embeddingProvider: true,
+      embeddingModel: true,
+      embeddingDimensions: true,
+    },
+  });
+
   const res = await fetch(`${params.pythonServiceBaseUrl}/api/v1/process-document`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -122,6 +131,9 @@ export async function indexDocumentBytes(params: {
       format: params.format,
       chunk_size: 800,
       chunk_overlap: 80,
+      embedding_provider: kb?.embeddingProvider ?? 'local',
+      embedding_model: kb?.embeddingModel ?? 'all-MiniLM-L6-v2',
+      embedding_dimensions: kb?.embeddingDimensions ?? 384,
     }),
     signal: AbortSignal.timeout(60000),
   });

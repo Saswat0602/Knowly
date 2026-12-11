@@ -18,6 +18,14 @@ export interface VectorSearchResult {
   score: number;
 }
 
+export interface VectorEmbeddingOptions {
+  embeddingProvider?: string;
+  embeddingModel?: string;
+  embeddingDimensions?: number;
+  apiKey?: string;
+  baseURL?: string;
+}
+
 /**
  * HTTP client for the Python RAG service (ChromaDB vector indexing, search, and deletion).
  * Normalizes RAG_SERVICE_URL whether configured as host:port or host:port/api/v1.
@@ -52,6 +60,7 @@ export class VectorStoreService {
     query: string,
     topK: number,
     documentIds?: string[],
+    embeddingOptions?: VectorEmbeddingOptions,
   ): Promise<VectorSearchResult[] | null> {
     try {
       const response = await fetch(`${this.apiBaseUrl}/search`, {
@@ -62,6 +71,17 @@ export class VectorStoreService {
           query,
           top_k: topK,
           ...(documentIds && documentIds.length > 0 ? { document_ids: documentIds } : {}),
+          ...(embeddingOptions?.embeddingProvider
+            ? { embedding_provider: embeddingOptions.embeddingProvider }
+            : {}),
+          ...(embeddingOptions?.embeddingModel
+            ? { embedding_model: embeddingOptions.embeddingModel }
+            : {}),
+          ...(embeddingOptions?.embeddingDimensions
+            ? { embedding_dimensions: embeddingOptions.embeddingDimensions }
+            : {}),
+          ...(embeddingOptions?.apiKey ? { api_key: embeddingOptions.apiKey } : {}),
+          ...(embeddingOptions?.baseURL ? { base_url: embeddingOptions.baseURL } : {}),
         }),
         signal: AbortSignal.timeout(10000),
       });
