@@ -1,4 +1,4 @@
-import { fetchPublicWidgetInfo } from '@/lib/api-client';
+import { fetchPublicWidgetInfo } from '@/services/knowledge-base.service';
 import { PublicWidgetChat } from '@/components/widget/public-widget-chat';
 import { KnowlyLogo } from '@/components/studio/knowly-logo';
 

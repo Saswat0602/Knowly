@@ -1,4 +1,5 @@
-import { fetchKnowledgeBases, fetchUsageSummary, fetchUsageTimeseries } from '@/lib/api-client';
+import { fetchKnowledgeBases } from '@/services/knowledge-base.service';
+import { fetchUsageSummary, fetchUsageTimeseries } from '@/services/analytics.service';
 import { AnalyticsDashboard } from '@/components/analytics/analytics-dashboard';
 
 export const dynamic = 'force-dynamic';

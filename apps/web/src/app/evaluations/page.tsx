@@ -1,4 +1,5 @@
-import { fetchEvaluationRuns, fetchKnowledgeBases } from '@/lib/api-client';
+import { fetchKnowledgeBases } from '@/services/knowledge-base.service';
+import { fetchEvaluationRuns } from '@/services/analytics.service';
 import { EvaluationsStudio } from '@/components/evaluations/evaluations-studio';
 
 export const dynamic = 'force-dynamic';
