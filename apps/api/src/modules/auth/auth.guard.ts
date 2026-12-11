@@ -6,7 +6,7 @@ import {
   createParamDecorator,
 } from '@nestjs/common';
 import { Request } from 'express';
-import { DEFAULT_WORKSPACE_ORG_ID } from '@knowly/shared';
+import { DEFAULT_WORKSPACE_ORG_ID, UserRole } from '@knowly/shared';
 import { AuthService } from './auth.service';
 import { ApiKeyService } from './api-key.service';
 
@@ -52,7 +52,7 @@ export class WorkspaceAuthGuard implements CanActivate {
           organizationId: apiKeyCtx.organizationId,
           apiKeyId: apiKeyCtx.apiKeyId,
           scopes: apiKeyCtx.scopes,
-          role: 'MEMBER',
+          role: UserRole.MEMBER,
           isAuthenticated: true,
         };
         return true;
@@ -75,6 +75,7 @@ export class WorkspaceAuthGuard implements CanActivate {
 
     req.workspace = {
       organizationId: DEFAULT_WORKSPACE_ORG_ID,
+      role: UserRole.OWNER,
       isAuthenticated: false,
     };
     return true;

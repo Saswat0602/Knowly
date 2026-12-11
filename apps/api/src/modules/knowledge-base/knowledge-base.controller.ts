@@ -16,12 +16,15 @@ import {
   updateKnowledgeBaseSchema,
   CreateKnowledgeBaseInput,
   UpdateKnowledgeBaseInput,
+  UserRole,
 } from '@knowly/shared';
 import { WorkspaceAuthGuard, Workspace, WorkspaceContext } from '../auth/auth.guard';
+import { Roles } from '../auth/roles.decorator';
+import { RolesGuard } from '../auth/roles.guard';
 
 @ApiTags('Knowledge Bases')
 @ApiBearerAuth()
-@UseGuards(WorkspaceAuthGuard)
+@UseGuards(WorkspaceAuthGuard, RolesGuard)
 @Controller('knowledge-bases')
 export class KnowledgeBaseController {
   constructor(private readonly kbService: KnowledgeBaseService) {}
@@ -39,6 +42,7 @@ export class KnowledgeBaseController {
   }
 
   @Post()
+  @Roles(UserRole.OWNER, UserRole.ADMIN, UserRole.MEMBER)
   @ApiOperation({ summary: 'Create a new knowledge base' })
   async create(
     @Body() body: CreateKnowledgeBaseInput,
@@ -52,6 +56,7 @@ export class KnowledgeBaseController {
   }
 
   @Patch(':id')
+  @Roles(UserRole.OWNER, UserRole.ADMIN, UserRole.MEMBER)
   @ApiOperation({ summary: 'Update a knowledge base name or description' })
   async update(
     @Param('id') id: string,
@@ -66,18 +71,21 @@ export class KnowledgeBaseController {
   }
 
   @Post(':id/share-token')
+  @Roles(UserRole.OWNER, UserRole.ADMIN)
   @ApiOperation({ summary: 'Generate or rotate a public widget share token for this knowledge base' })
   async generateShareToken(@Param('id') id: string, @Workspace() workspace: WorkspaceContext) {
     return this.kbService.generateShareToken(id, workspace.organizationId);
   }
 
   @Delete(':id/share-token')
+  @Roles(UserRole.OWNER, UserRole.ADMIN)
   @ApiOperation({ summary: 'Revoke the public widget share token for this knowledge base' })
   async revokeShareToken(@Param('id') id: string, @Workspace() workspace: WorkspaceContext) {
     return this.kbService.revokeShareToken(id, workspace.organizationId);
   }
 
   @Delete(':id')
+  @Roles(UserRole.OWNER, UserRole.ADMIN)
   @ApiOperation({ summary: 'Delete a knowledge base, its files, and its ChromaDB collection' })
   async delete(@Param('id') id: string, @Workspace() workspace: WorkspaceContext) {
     return this.kbService.delete(id, workspace.organizationId);

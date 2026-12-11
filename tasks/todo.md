@@ -158,12 +158,12 @@
 ## Task 6D-1: Strict `@Roles` RBAC Decorator & Guard
 **Description:** Enforce workspace `UserRole` (`OWNER`, `ADMIN`, `MEMBER`, `VIEWER`) permissions across destructive and administrative API routes while keeping `VIEWER` strictly read-only.
 **Acceptance criteria:**
-- [ ] `@Roles(...roles)` decorator + `RolesGuard` reject unauthorized roles with HTTP `403 Forbidden`.
-- [ ] `DELETE /knowledge-bases/:id`, `POST/DELETE /auth/api-keys`, and Vault endpoints require `OWNER` or `ADMIN`.
-- [ ] `POST /documents/upload` and `DELETE /documents/:id` require `OWNER`, `ADMIN`, or `MEMBER`.
+- [x] `@Roles(...roles)` decorator + `RolesGuard` reject unauthorized roles with HTTP `403 Forbidden`.
+- [x] `DELETE /knowledge-bases/:id`, `POST/DELETE /auth/api-keys`, and Vault endpoints require `OWNER` or `ADMIN`.
+- [x] `POST /documents/upload` and `DELETE /documents/:id` require `OWNER`, `ADMIN`, or `MEMBER`.
 **Verification:**
-- [ ] Tests pass: `pnpm --filter=api test` (`roles.guard.spec.ts`)
-- [ ] Build succeeds: `pnpm build && pnpm typecheck`
+- [x] Tests pass: `pnpm --filter=api test` (`roles.guard.spec.ts`)
+- [x] Build succeeds: `pnpm build && pnpm typecheck`
 **Dependencies:** None
 **Files likely touched:**
 - `apps/api/src/modules/auth/roles.decorator.ts`

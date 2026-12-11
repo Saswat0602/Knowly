@@ -18,19 +18,23 @@ import {
   ApiResponse,
   ApiBearerAuth,
 } from '@nestjs/swagger';
+import { UserRole } from '@knowly/shared';
 import { DocumentService } from './document.service';
 import { UploadDocumentDto } from './document.dto';
 import { WorkspaceAuthGuard, Workspace, WorkspaceContext } from '../auth/auth.guard';
+import { Roles } from '../auth/roles.decorator';
+import { RolesGuard } from '../auth/roles.guard';
 import { Throttle, ThrottlerGuard } from '@nestjs/throttler';
 
 @ApiTags('Documents')
 @ApiBearerAuth()
-@UseGuards(WorkspaceAuthGuard, ThrottlerGuard)
+@UseGuards(WorkspaceAuthGuard, RolesGuard, ThrottlerGuard)
 @Controller('documents')
 export class DocumentController {
   constructor(private readonly documentService: DocumentService) {}
 
   @Post('upload')
+  @Roles(UserRole.OWNER, UserRole.ADMIN, UserRole.MEMBER)
   @Throttle({ default: { limit: 20, ttl: 60000 } })
   @ApiOperation({ summary: 'Upload a document (PDF, DOCX, TXT) and store on disk/storage' })
   @ApiConsumes('multipart/form-data')
@@ -84,12 +88,14 @@ export class DocumentController {
   }
 
   @Post(':id/retry')
+  @Roles(UserRole.OWNER, UserRole.ADMIN, UserRole.MEMBER)
   @ApiOperation({ summary: 'Retry ingestion for a failed or pending document' })
   async retry(@Param('id') id: string, @Workspace() workspace: WorkspaceContext) {
     return this.documentService.retryIngestion(id, workspace.organizationId);
   }
 
   @Delete(':id')
+  @Roles(UserRole.OWNER, UserRole.ADMIN, UserRole.MEMBER)
   @ApiOperation({ summary: 'Delete a document, its stored file, and its indexed vectors' })
   async delete(@Param('id') id: string, @Workspace() workspace: WorkspaceContext) {
     return this.documentService.delete(id, workspace.organizationId);

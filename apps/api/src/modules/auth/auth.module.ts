@@ -3,6 +3,7 @@ import { PrismaModule } from '../prisma/prisma.module';
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
 import { WorkspaceAuthGuard } from './auth.guard';
+import { RolesGuard } from './roles.guard';
 import { ApiKeyService } from './api-key.service';
 import { ApiKeyController } from './api-key.controller';
 
@@ -10,7 +11,7 @@ import { ApiKeyController } from './api-key.controller';
 @Module({
   imports: [PrismaModule],
   controllers: [AuthController, ApiKeyController],
-  providers: [AuthService, ApiKeyService, WorkspaceAuthGuard],
-  exports: [AuthService, ApiKeyService, WorkspaceAuthGuard],
+  providers: [AuthService, ApiKeyService, WorkspaceAuthGuard, RolesGuard],
+  exports: [AuthService, ApiKeyService, WorkspaceAuthGuard, RolesGuard],
 })
 export class AuthModule {}

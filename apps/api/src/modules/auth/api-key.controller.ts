@@ -9,7 +9,10 @@ import {
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiProperty, ApiPropertyOptional, ApiTags } from '@nestjs/swagger';
 import { IsArray, IsInt, IsOptional, IsString, Max, Min, MinLength } from 'class-validator';
+import { UserRole } from '@knowly/shared';
 import { Workspace, WorkspaceAuthGuard, WorkspaceContext } from './auth.guard';
+import { Roles } from './roles.decorator';
+import { RolesGuard } from './roles.guard';
 import { ApiKeyService } from './api-key.service';
 
 class CreateApiKeyDto {
@@ -34,12 +37,13 @@ class CreateApiKeyDto {
 
 @ApiTags('API Keys')
 @ApiBearerAuth()
-@UseGuards(WorkspaceAuthGuard)
+@UseGuards(WorkspaceAuthGuard, RolesGuard)
 @Controller('auth/api-keys')
 export class ApiKeyController {
   constructor(private readonly apiKeyService: ApiKeyService) {}
 
   @Post()
+  @Roles(UserRole.OWNER, UserRole.ADMIN)
   @ApiOperation({ summary: 'Create a scoped workspace API key (kn_live_...) for MCP & SDK access' })
   async create(@Body() dto: CreateApiKeyDto, @Workspace() workspace: WorkspaceContext) {
     return this.apiKeyService.create({
@@ -57,6 +61,7 @@ export class ApiKeyController {
   }
 
   @Delete(':id')
+  @Roles(UserRole.OWNER, UserRole.ADMIN)
   @ApiOperation({ summary: 'Revoke a workspace API key immediately' })
   async revoke(@Param('id') id: string, @Workspace() workspace: WorkspaceContext) {
     return this.apiKeyService.revoke(id, workspace.organizationId);
