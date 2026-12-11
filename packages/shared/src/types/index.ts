@@ -230,6 +230,19 @@ export interface WorkspaceProviderConfigDTO {
   updatedAt: string;
 }
 
+export interface AuditLogDTO {
+  id: string;
+  organizationId: string;
+  userId?: string;
+  actorType: string;
+  action: string;
+  resourceType: string;
+  resourceId?: string;
+  requestId?: string;
+  metadata?: Record<string, unknown>;
+  createdAt: string;
+}
+
 export interface ConversationHistoryTurn {
   role: 'user' | 'assistant';
   content: string;

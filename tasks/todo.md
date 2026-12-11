@@ -247,11 +247,11 @@
 ## Task 6D-5: Immutable `AuditLog` Recorder & Explorer Endpoint
 **Description:** Persist immutable `AuditLog` entries for auth, API key lifecycle, KB/document mutations, Vault changes, and evaluations, tagged with `X-Request-Id`.
 **Acceptance criteria:**
-- [ ] `AuditLog` Prisma model indexed on `[organizationId, createdAt]`.
-- [ ] `AuditService.record(...)` logs actions cleanly without blocking primary requests; `GET /api/v1/audit-logs` (`OWNER`/`ADMIN` only) returns paginated logs.
+- [x] `AuditLog` Prisma model indexed on `[organizationId, createdAt]`.
+- [x] `AuditService.record(...)` logs actions cleanly without blocking primary requests; `GET /api/v1/audit-logs` (`OWNER`/`ADMIN` only) returns paginated logs.
 **Verification:**
-- [ ] Tests pass: `pnpm --filter=api test` (`audit.service.spec.ts`)
-- [ ] Build succeeds: `pnpm build && pnpm typecheck`
+- [x] Tests pass: `pnpm --filter=api test` (`audit.service.spec.ts`)
+- [x] Build succeeds: `pnpm build && pnpm typecheck`
 **Dependencies:** Task 6D-1
 **Files likely touched:**
 - `packages/database/prisma/schema.prisma`

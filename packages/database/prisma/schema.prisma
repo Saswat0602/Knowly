@@ -21,6 +21,7 @@ model Organization {
   dataConnectors DataConnector[]
   evaluationRuns EvaluationRun[]
   providerConfig WorkspaceProviderConfig?
+  auditLogs      AuditLog[]
   createdAt      DateTime              @default(now()) @map("created_at")
   updatedAt      DateTime              @updatedAt @map("updated_at")
 
@@ -246,5 +247,22 @@ model WorkspaceProviderConfig {
   updatedAt        DateTime     @updatedAt @map("updated_at")
 
   @@map("workspace_provider_configs")
+}
+
+model AuditLog {
+  id             String       @id @default(uuid())
+  organizationId String       @map("organization_id")
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  userId         String?      @map("user_id")
+  actorType      String       @default("user") @map("actor_type")
+  action         String
+  resourceType   String       @map("resource_type")
+  resourceId     String?      @map("resource_id")
+  requestId      String?      @map("request_id")
+  metadata       Json?        @default("{}")
+  createdAt      DateTime     @default(now()) @map("created_at")
+
+  @@index([organizationId, createdAt])
+  @@map("audit_logs")
 }
 

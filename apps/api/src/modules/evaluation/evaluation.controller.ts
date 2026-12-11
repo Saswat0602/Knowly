@@ -5,10 +5,13 @@ import {
   Body,
   Param,
   Query,
+  Req,
   UseGuards,
   HttpCode,
   HttpStatus,
+  Optional,
 } from '@nestjs/common';
+import type { Request } from 'express';
 import { ApiTags, ApiOperation, ApiBearerAuth, ApiQuery } from '@nestjs/swagger';
 import {
   IsArray,
@@ -24,6 +27,7 @@ import {
 import { Type } from 'class-transformer';
 import type { RagExecutionMode } from '@knowly/shared';
 import { WorkspaceAuthGuard, Workspace, WorkspaceContext } from '../auth/auth.guard';
+import { AuditService } from '../audit/audit.service';
 import { UserLLMConfigDto } from '../rag/rag.dto';
 import { EvaluationService } from './evaluation.service';
 
@@ -73,15 +77,35 @@ export class RunEvaluationDto {
 @UseGuards(WorkspaceAuthGuard)
 @Controller('evaluation')
 export class EvaluationController {
-  constructor(private readonly evaluation: EvaluationService) {}
+  constructor(
+    private readonly evaluation: EvaluationService,
+    @Optional() private readonly auditService?: AuditService,
+  ) {}
 
   @Post('run')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary: 'Run & persist RAG evaluation suite — Context Recall, Citation Accuracy, Groundedness',
   })
-  async run(@Body() dto: RunEvaluationDto, @Workspace() workspace: WorkspaceContext) {
-    return this.evaluation.runSuite(dto, workspace.organizationId, workspace.userId);
+  async run(
+    @Body() dto: RunEvaluationDto,
+    @Workspace() workspace: WorkspaceContext,
+    @Req() req: Request,
+  ) {
+    const runResult = await this.evaluation.runSuite(
+      dto,
+      workspace.organizationId,
+      workspace.userId,
+    );
+    this.auditService?.recordFromRequest(
+      workspace,
+      req,
+      'evaluation.run',
+      'evaluation_run',
+      runResult.id,
+      { knowledgeBaseId: dto.knowledgeBaseId, totalCases: runResult.totalCases },
+    );
+    return runResult;
   }
 
   @Get('runs')

@@ -14,6 +14,7 @@ import { EvaluationModule } from './modules/evaluation/evaluation.module';
 import { McpModule } from './modules/mcp/mcp.module';
 import { ConnectorsModule } from './modules/connectors/connectors.module';
 import { VaultModule } from './modules/vault/vault.module';
+import { AuditModule } from './modules/audit/audit.module';
 import { RequestIdMiddleware } from './common/middleware/request-id.middleware';
 import { RedisThrottlerStorage } from './common/throttler/redis-throttler.storage';
 
@@ -48,6 +49,7 @@ import { RedisThrottlerStorage } from './common/throttler/redis-throttler.storag
     McpModule,
     ConnectorsModule,
     VaultModule,
+    AuditModule,
   ],
 })
 export class AppModule implements NestModule {

@@ -6,10 +6,13 @@ import {
   Delete,
   Param,
   Body,
+  Req,
   UseInterceptors,
   UploadedFile,
   UseGuards,
+  Optional,
 } from '@nestjs/common';
+import type { Request } from 'express';
 import { FileInterceptor } from '@nestjs/platform-express';
 import {
   ApiTags,
@@ -25,6 +28,7 @@ import { UpdateDocumentAclDto, UploadDocumentDto } from './document.dto';
 import { WorkspaceAuthGuard, Workspace, WorkspaceContext } from '../auth/auth.guard';
 import { Roles } from '../auth/roles.decorator';
 import { RolesGuard } from '../auth/roles.guard';
+import { AuditService } from '../audit/audit.service';
 import { Throttle, ThrottlerGuard } from '@nestjs/throttler';
 
 @ApiTags('Documents')
@@ -32,7 +36,10 @@ import { Throttle, ThrottlerGuard } from '@nestjs/throttler';
 @UseGuards(WorkspaceAuthGuard, RolesGuard, ThrottlerGuard)
 @Controller('documents')
 export class DocumentController {
-  constructor(private readonly documentService: DocumentService) {}
+  constructor(
+    private readonly documentService: DocumentService,
+    @Optional() private readonly auditService?: AuditService,
+  ) {}
 
   @Post('upload')
   @Roles(UserRole.OWNER, UserRole.ADMIN, UserRole.MEMBER)
@@ -66,8 +73,14 @@ export class DocumentController {
     @UploadedFile() file: Express.Multer.File,
     @Body() dto: UploadDocumentDto,
     @Workspace() workspace: WorkspaceContext,
+    @Req() req: Request,
   ) {
-    return this.documentService.upload(file, dto, workspace.organizationId);
+    const doc = await this.documentService.upload(file, dto, workspace.organizationId);
+    this.auditService?.recordFromRequest(workspace, req, 'document.upload', 'document', doc.id, {
+      title: doc.title,
+      knowledgeBaseId: doc.knowledgeBaseId,
+    });
+    return doc;
   }
 
   @Get('knowledge-base/:kbId')
@@ -99,8 +112,13 @@ export class DocumentController {
     @Param('id') id: string,
     @Body() dto: UpdateDocumentAclDto,
     @Workspace() workspace: WorkspaceContext,
+    @Req() req: Request,
   ) {
-    return this.documentService.updateAcl(id, dto.allowedRoles, workspace.organizationId);
+    const doc = await this.documentService.updateAcl(id, dto.allowedRoles, workspace.organizationId);
+    this.auditService?.recordFromRequest(workspace, req, 'document.acl.update', 'document', id, {
+      allowedRoles: dto.allowedRoles,
+    });
+    return doc;
   }
 
   @Post(':id/retry')
@@ -113,8 +131,14 @@ export class DocumentController {
   @Delete(':id')
   @Roles(UserRole.OWNER, UserRole.ADMIN, UserRole.MEMBER)
   @ApiOperation({ summary: 'Delete a document, its stored file, and its indexed vectors' })
-  async delete(@Param('id') id: string, @Workspace() workspace: WorkspaceContext) {
-    return this.documentService.delete(id, workspace.organizationId);
+  async delete(
+    @Param('id') id: string,
+    @Workspace() workspace: WorkspaceContext,
+    @Req() req: Request,
+  ) {
+    const res = await this.documentService.delete(id, workspace.organizationId);
+    this.auditService?.recordFromRequest(workspace, req, 'document.delete', 'document', id);
+    return res;
   }
 }
 

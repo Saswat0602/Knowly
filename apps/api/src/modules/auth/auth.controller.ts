@@ -3,17 +3,21 @@ import {
   Post,
   Get,
   Body,
+  Req,
   UseGuards,
   UnauthorizedException,
   BadRequestException,
   HttpCode,
   HttpStatus,
+  Optional,
 } from '@nestjs/common';
+import type { Request } from 'express';
 import { ApiTags, ApiOperation, ApiBearerAuth, ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { IsEmail, IsOptional, IsString, MinLength } from 'class-validator';
 import { registerSchema, loginSchema } from '@knowly/shared';
 import { AuthService } from './auth.service';
 import { WorkspaceAuthGuard, Workspace, WorkspaceContext } from './auth.guard';
+import { AuditService } from '../audit/audit.service';
 
 class RegisterDto {
   @ApiProperty({ example: 'Saswat Mohanty' })
@@ -50,27 +54,50 @@ class LoginDto {
 @ApiTags('Auth')
 @Controller('auth')
 export class AuthController {
-  constructor(private readonly authService: AuthService) {}
+  constructor(
+    private readonly authService: AuthService,
+    @Optional() private readonly auditService?: AuditService,
+  ) {}
 
   @Post('register')
   @ApiOperation({ summary: 'Register a new user and isolated organization workspace' })
-  async register(@Body() body: RegisterDto) {
+  async register(@Body() body: RegisterDto, @Req() req: Request) {
     const parsed = registerSchema.safeParse(body);
     if (!parsed.success) {
       throw new BadRequestException(parsed.error.errors[0]?.message || 'Invalid registration data');
     }
-    return this.authService.register(parsed.data);
+    const session = await this.authService.register(parsed.data);
+    this.auditService?.record({
+      organizationId: session.organization.id,
+      userId: session.user.id,
+      actorType: 'user',
+      action: 'auth.register',
+      resourceType: 'user',
+      resourceId: session.user.id,
+      requestId: typeof req.headers['x-request-id'] === 'string' ? req.headers['x-request-id'] : undefined,
+    });
+    return session;
   }
 
   @Post('login')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Sign in with email and password' })
-  async login(@Body() body: LoginDto) {
+  async login(@Body() body: LoginDto, @Req() req: Request) {
     const parsed = loginSchema.safeParse(body);
     if (!parsed.success) {
       throw new BadRequestException(parsed.error.errors[0]?.message || 'Invalid login data');
     }
-    return this.authService.login(parsed.data);
+    const session = await this.authService.login(parsed.data);
+    this.auditService?.record({
+      organizationId: session.organization.id,
+      userId: session.user.id,
+      actorType: 'user',
+      action: 'auth.login',
+      resourceType: 'user',
+      resourceId: session.user.id,
+      requestId: typeof req.headers['x-request-id'] === 'string' ? req.headers['x-request-id'] : undefined,
+    });
+    return session;
   }
 
   @Get('me')
