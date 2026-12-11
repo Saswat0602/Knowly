@@ -1,4 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { getTraceHeaders } from '../../common/middleware/request-id.middleware';
 
 export interface VectorSearchResult {
   id: string;
@@ -35,6 +36,13 @@ export class VectorStoreService {
     return base.endsWith('/api/v1') ? base : `${base}/api/v1`;
   }
 
+  private buildHeaders(includeJsonContentType = true): Record<string, string> {
+    return {
+      ...(includeJsonContentType ? { 'Content-Type': 'application/json' } : {}),
+      ...getTraceHeaders(),
+    };
+  }
+
   /**
    * Perform semantic vector similarity search against ChromaDB.
    * Returns null if the Python RAG service is unreachable or returns an error.
@@ -48,7 +56,7 @@ export class VectorStoreService {
     try {
       const response = await fetch(`${this.apiBaseUrl}/search`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: this.buildHeaders(true),
         body: JSON.stringify({
           knowledge_base_id: knowledgeBaseId,
           query,
@@ -80,7 +88,7 @@ export class VectorStoreService {
     try {
       const response = await fetch(`${this.apiBaseUrl}/embed`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: this.buildHeaders(true),
         body: JSON.stringify({ texts: [text] }),
         signal: AbortSignal.timeout(10000),
       });
@@ -105,7 +113,7 @@ export class VectorStoreService {
     try {
       const response = await fetch(`${this.apiBaseUrl}/rerank`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: this.buildHeaders(true),
         body: JSON.stringify({ query, documents, top_n: topN }),
         signal: AbortSignal.timeout(10000),
       });
@@ -127,6 +135,7 @@ export class VectorStoreService {
     try {
       const response = await fetch(url, {
         method: 'DELETE',
+        headers: this.buildHeaders(false),
         signal: AbortSignal.timeout(10000),
       });
 
@@ -155,6 +164,7 @@ export class VectorStoreService {
     try {
       const response = await fetch(url, {
         method: 'DELETE',
+        headers: this.buildHeaders(false),
         signal: AbortSignal.timeout(10000),
       });
       if (response.ok) {

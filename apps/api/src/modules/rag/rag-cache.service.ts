@@ -1,4 +1,4 @@
-import { Injectable, Logger, OnModuleDestroy } from '@nestjs/common';
+import { Injectable, Logger, OnModuleDestroy, Optional } from '@nestjs/common';
 import * as crypto from 'crypto';
 import Redis from 'ioredis';
 import {
@@ -8,6 +8,7 @@ import {
   TokenUsageDTO,
 } from '@knowly/shared';
 import { VectorStoreService } from './vector-store.service';
+import { MetricsService } from '../metrics/metrics.service';
 
 export interface CachedRagPayload {
   answer: string;
@@ -72,7 +73,10 @@ export class RagCacheService implements OnModuleDestroy {
   private readonly logger = new Logger(RagCacheService.name);
   private readonly client: Redis | null;
 
-  constructor(private readonly vectorStore: VectorStoreService) {
+  constructor(
+    private readonly vectorStore: VectorStoreService,
+    @Optional() private readonly metricsService?: MetricsService,
+  ) {
     try {
       this.client = new Redis({
         host: process.env.REDIS_HOST || 'localhost',
@@ -138,15 +142,22 @@ export class RagCacheService implements OnModuleDestroy {
       const exactKey = this.buildExactKey(params);
       const rawExact = await redis.get(exactKey);
       if (rawExact) {
+        this.metricsService?.recordRagCacheHit('exact');
         return { hitType: 'exact', payload: JSON.parse(rawExact) as CachedRagPayload };
       }
 
       const semKey = `knowly:rag:sem:${params.knowledgeBaseId}`;
       const rawEntries = await redis.lrange(semKey, 0, MAX_SEMANTIC_ENTRIES_PER_KB - 1);
-      if (rawEntries.length === 0) return null;
+      if (rawEntries.length === 0) {
+        this.metricsService?.recordRagCacheHit('miss');
+        return null;
+      }
 
       const queryEmbedding = await this.vectorStore.embedText(params.query);
-      if (!queryEmbedding || queryEmbedding.length === 0) return null;
+      if (!queryEmbedding || queryEmbedding.length === 0) {
+        this.metricsService?.recordRagCacheHit('miss');
+        return null;
+      }
 
       const variantKey = this.buildVariantKey(params);
       let bestMatch: { score: number; payload: CachedRagPayload } | null = null;
@@ -164,7 +175,12 @@ export class RagCacheService implements OnModuleDestroy {
         }
       }
 
-      return bestMatch ? { hitType: 'semantic', payload: bestMatch.payload } : null;
+      if (bestMatch) {
+        this.metricsService?.recordRagCacheHit('semantic');
+        return { hitType: 'semantic', payload: bestMatch.payload };
+      }
+      this.metricsService?.recordRagCacheHit('miss');
+      return null;
     } catch {
       return null;
     }

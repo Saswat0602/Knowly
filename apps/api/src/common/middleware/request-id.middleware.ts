@@ -1,23 +1,66 @@
-import { Injectable, NestMiddleware } from '@nestjs/common';
+import { Injectable, NestMiddleware, Optional } from '@nestjs/common';
 import type { Request, Response, NextFunction } from 'express';
-import { randomUUID } from 'crypto';
+import { AsyncLocalStorage } from 'node:async_hooks';
+import { randomBytes, randomUUID } from 'node:crypto';
+import { MetricsService } from '../../modules/metrics/metrics.service';
+
+export interface RequestTraceContext {
+  requestId: string;
+  traceparent: string;
+}
+
+export const requestTraceStorage = new AsyncLocalStorage<RequestTraceContext>();
+
+const W3C_TRACEPARENT_REGEX = /^[\da-f]{2}-[\da-f]{32}-[\da-f]{16}-[\da-f]{2}$/i;
+
+function buildTraceparent(existingHeader: string | string[] | undefined): string {
+  const candidate = Array.isArray(existingHeader) ? existingHeader[0] : existingHeader;
+  if (candidate && W3C_TRACEPARENT_REGEX.test(candidate.trim())) {
+    return candidate.trim().toLowerCase();
+  }
+  const traceId = randomBytes(16).toString('hex');
+  const spanId = randomBytes(8).toString('hex');
+  return `00-${traceId}-${spanId}-01`;
+}
+
+export function getTraceHeaders(): Record<string, string> {
+  const ctx = requestTraceStorage.getStore();
+  if (!ctx) return {};
+  return {
+    'x-request-id': ctx.requestId,
+    traceparent: ctx.traceparent,
+  };
+}
 
 /**
- * Attaches a unique X-Request-Id header to every inbound request.
- * If the caller already supplies one it is preserved; otherwise a fresh UUID is generated.
- * The ID is forwarded in the response so clients can correlate logs.
+ * Attaches X-Request-Id and W3C traceparent headers to every inbound request,
+ * records Prometheus HTTP duration metrics, and binds trace context into AsyncLocalStorage.
  */
 @Injectable()
 export class RequestIdMiddleware implements NestMiddleware {
+  constructor(@Optional() private readonly metricsService?: MetricsService) {}
+
   use(req: Request, res: Response, next: NextFunction): void {
-    const existing = req.headers['x-request-id'];
+    const rawReqId = req.headers['x-request-id'];
     const requestId =
-      typeof existing === 'string' && existing.trim() ? existing.trim() : randomUUID();
+      typeof rawReqId === 'string' && rawReqId.trim() ? rawReqId.trim() : randomUUID();
+    const traceparent = buildTraceparent(req.headers['traceparent']);
 
     req.headers['x-request-id'] = requestId;
+    req.headers['traceparent'] = traceparent;
     res.setHeader('X-Request-Id', requestId);
+    res.setHeader('traceparent', traceparent);
 
-    next();
+    const startNs = process.hrtime.bigint();
+    res.on('finish', () => {
+      if (!this.metricsService) return;
+      const durationSeconds = Number(process.hrtime.bigint() - startNs) / 1e9;
+      const rawRoute = req.route?.path
+        ? `${req.baseUrl || ''}${req.route.path}`
+        : (req.originalUrl || req.url || '/').split('?')[0] || '/';
+      this.metricsService.observeHttpRequest(req.method, rawRoute, res.statusCode, durationSeconds);
+    });
+
+    requestTraceStorage.run({ requestId, traceparent }, () => next());
   }
 }
-

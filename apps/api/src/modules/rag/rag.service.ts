@@ -43,6 +43,7 @@ import { ConversationService } from './conversation.service';
 import { RagCacheService } from './rag-cache.service';
 import { VaultService } from '../vault/vault.service';
 import { estimateTokenCostUsd, UsageService } from '../usage/usage.service';
+import { MetricsService } from '../metrics/metrics.service';
 import type { TokenUsage } from '@knowly/ai-core';
 
 export interface RetrieveOptions {
@@ -88,6 +89,7 @@ export class RagService {
     @Optional() private readonly ragCache?: RagCacheService,
     @Optional() private readonly vaultService?: VaultService,
     @Optional() private readonly usageService?: UsageService,
+    @Optional() private readonly metricsService?: MetricsService,
   ) {
     const openRouterApiKey = process.env.OPENROUTER_API_KEY;
     const openAiApiKey = process.env.OPENAI_API_KEY;
@@ -190,6 +192,7 @@ export class RagService {
   }
 
   formatProviderError(providerName: string, err: unknown): string {
+    this.metricsService?.recordLlmError(providerName);
     const rawMsg = err instanceof Error ? err.message : String(err);
     return `[${providerName}] LLM request failed: ${rawMsg}`;
   }

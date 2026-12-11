@@ -1,5 +1,5 @@
 import { NestFactory } from '@nestjs/core';
-import { ValidationPipe, Logger } from '@nestjs/common';
+import { ValidationPipe, Logger, RequestMethod } from '@nestjs/common';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { AppModule } from './app.module';
 
@@ -10,8 +10,10 @@ async function bootstrap() {
   const port = process.env.API_PORT ? parseInt(process.env.API_PORT, 10) : 4000;
   const corsOrigin = process.env.API_CORS_ORIGIN || 'http://localhost:3000';
 
-  // API Prefix
-  app.setGlobalPrefix('api/v1');
+  // API Prefix (keep /metrics at root for Prometheus scraping)
+  app.setGlobalPrefix('api/v1', {
+    exclude: [{ path: 'metrics', method: RequestMethod.GET }],
+  });
 
   // CORS
   app.enableCors({

@@ -287,10 +287,10 @@
 ## Task 6D-7: OpenTelemetry `traceparent` Propagation & Prometheus `/metrics`
 **Description:** Expose Prometheus metrics (`GET /metrics`) in `apps/api` for HTTP latency, RAG cache hit/miss ratios, and LLM errors, and propagate W3C `traceparent` alongside `X-Request-Id` to `apps/rag-service`.
 **Acceptance criteria:**
-- [ ] `GET /metrics` returns valid Prometheus exposition format with `knowly_rag_cache_hits_total` and `http_request_duration_seconds`.
-- [ ] `VectorStoreService` forwards `x-request-id` and `traceparent` headers to Python `apps/rag-service`.
+- [x] `GET /metrics` returns valid Prometheus exposition format with `knowly_rag_cache_hits_total` and `http_request_duration_seconds`.
+- [x] `VectorStoreService` forwards `x-request-id` and `traceparent` headers to Python `apps/rag-service`.
 **Verification:**
-- [ ] Build succeeds: `pnpm build && pnpm typecheck`
+- [x] Build succeeds: `pnpm build && pnpm typecheck`
 - [ ] Manual check: `curl http://localhost:4000/metrics` outputs Prometheus metrics after 1 RAG query
 **Dependencies:** None
 **Files likely touched:**
