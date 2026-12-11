@@ -4,7 +4,7 @@ import * as React from 'react';
 import Link from 'next/link';
 import { KnowledgeBaseDTO, RagCitationDTO, UsageSummaryDTO, UserLLMConfigDTO } from '@knowly/shared';
 import { Button } from '@knowly/ui';
-import { BookOpen, Building2, Coins, FileText, LogIn, Sliders } from 'lucide-react';
+import { BookOpen, Building2, Coins, FileText, LogIn, Plug, Sliders } from 'lucide-react';
 import { formatActiveModelDisplay } from './studio-config';
 import { KnowlyLogo } from './knowly-logo';
 import { WorkspaceProfile } from '@/hooks/use-workspace-auth';
@@ -20,6 +20,7 @@ interface StudioHeaderProps {
   activeCitation: RagCitationDTO | null;
   onOpenAuth: () => void;
   onOpenSettings: () => void;
+  onOpenIntegrations: () => void;
   onToggleInspector: () => void;
 }
 
@@ -38,6 +39,7 @@ export function StudioHeader({
   activeCitation,
   onOpenAuth,
   onOpenSettings,
+  onOpenIntegrations,
   onToggleInspector,
 }: StudioHeaderProps) {
   const modelPreview = formatActiveModelDisplay(llmConfig);
@@ -124,6 +126,18 @@ export function StudioHeader({
               Needs Key
             </span>
           )}
+        </Button>
+
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          onClick={onOpenIntegrations}
+          className="text-xs px-2.5 py-1.5 text-zinc-300 hover:bg-white/[0.06]"
+          title="API Keys, MCP Server/Client & Data Connectors"
+        >
+          <Plug className="h-3.5 w-3.5 text-emerald-400" />
+          <span className="hidden lg:inline">MCP &amp; Connectors</span>
         </Button>
 
         <Button

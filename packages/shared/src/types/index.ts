@@ -127,6 +127,61 @@ export interface DocumentIngestionJobData {
   originalFilename: string;
 }
 
+export interface ConnectorSyncJobData {
+  connectorId: string;
+  knowledgeBaseId: string;
+  organizationId: string;
+}
+
+export interface ApiKeyDTO {
+  id: string;
+  name: string;
+  keyPrefix: string;
+  scopes: string[];
+  lastUsedAt?: string;
+  expiresAt?: string;
+  revokedAt?: string;
+  createdAt: string;
+}
+
+export interface CreateApiKeyResponseDTO {
+  apiKey: ApiKeyDTO;
+  rawKey: string;
+}
+
+export interface McpToolSummaryDTO {
+  name: string;
+  description?: string;
+  inputSchema?: Record<string, unknown>;
+}
+
+export interface McpServerConnectionDTO {
+  id: string;
+  name: string;
+  transportType: 'streamable_http' | 'sse';
+  url: string;
+  enabled: boolean;
+  hasCustomHeaders: boolean;
+  lastSyncedTools: McpToolSummaryDTO[];
+  lastError?: string;
+  lastSyncedAt?: string;
+  createdAt: string;
+}
+
+export interface DataConnectorDTO {
+  id: string;
+  knowledgeBaseId: string;
+  name: string;
+  type: 'WEB_URL' | 'SITEMAP' | 'GITHUB';
+  config: Record<string, unknown>;
+  syncCron?: string;
+  status: string;
+  lastError?: string;
+  lastSyncAt?: string;
+  documentCount?: number;
+  createdAt: string;
+}
+
 export interface RagCitationDTO {
   citationId: number;
   documentId: string;

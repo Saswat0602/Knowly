@@ -20,6 +20,9 @@ import { QueueName } from '@knowly/shared';
     BullModule.registerQueue({
       name: QueueName.EMBEDDING_GENERATION,
     }),
+    BullModule.registerQueue({
+      name: QueueName.CONNECTOR_SYNC,
+    }),
   ],
   exports: [BullModule],
 })

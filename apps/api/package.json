@@ -17,6 +17,7 @@
     "@knowly/config": "workspace:*",
     "@knowly/database": "workspace:*",
     "@knowly/shared": "workspace:*",
+    "@modelcontextprotocol/sdk": "^1.32.2",
     "@nestjs/bullmq": "^11.0.2",
     "@nestjs/common": "^11.0.11",
     "@nestjs/config": "^4.0.1",

@@ -3,6 +3,7 @@ dotenv.config({ path: '../../.env' });
 dotenv.config();
 
 import { createDocumentIngestionWorker } from './processors/ingestion.processor';
+import { createConnectorSyncWorker } from './processors/connector-sync.processor';
 
 async function bootstrap() {
   console.log('----------------------------------------------------');
@@ -17,12 +18,13 @@ async function bootstrap() {
   };
 
   const ingestionWorker = createDocumentIngestionWorker(redisConfig);
+  const connectorWorker = createConnectorSyncWorker(redisConfig);
 
-  console.log('✅ Document Ingestion Worker listening on BullMQ queue.');
+  console.log('✅ Document Ingestion & Connector Sync Workers listening on BullMQ queues.');
 
   const shutdown = async (signal: string) => {
     console.log(`Received ${signal}. Gracefully closing workers...`);
-    await ingestionWorker.close();
+    await Promise.all([ingestionWorker.close(), connectorWorker.close()]);
     process.exit(0);
   };
 
@@ -34,4 +36,3 @@ bootstrap().catch((err) => {
   console.error('Fatal error starting background worker:', err);
   process.exit(1);
 });
-

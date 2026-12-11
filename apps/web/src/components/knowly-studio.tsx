@@ -13,6 +13,7 @@ import { RagChatPanel } from './studio/rag-chat-panel';
 import { SourceInspector } from './studio/source-inspector';
 import { LlmSettingsModal } from './studio/llm-settings-modal';
 import { WorkspaceAuthModal } from './studio/workspace-auth-modal';
+import { IntegrationsModal } from './studio/integrations-modal';
 
 interface KnowlyStudioProps {
   initialKbs: KnowledgeBaseDTO[];
@@ -28,6 +29,7 @@ export function KnowlyStudio({ initialKbs }: KnowlyStudioProps) {
   const [activeCitation, setActiveCitation] = React.useState<RagCitationDTO | null>(null);
   const [showSettingsModal, setShowSettingsModal] = React.useState(false);
   const [showAuthModal, setShowAuthModal] = React.useState(false);
+  const [showIntegrationsModal, setShowIntegrationsModal] = React.useState(false);
   const [toastMessage, setToastMessage] = React.useState<string | null>(null);
   const [usageSummary, setUsageSummary] = React.useState<UsageSummaryDTO | null>(null);
 
@@ -128,6 +130,7 @@ export function KnowlyStudio({ initialKbs }: KnowlyStudioProps) {
           setShowAuthModal(true);
         }}
         onOpenSettings={() => setShowSettingsModal(true)}
+        onOpenIntegrations={() => setShowIntegrationsModal(true)}
         onToggleInspector={() => setShowInspector(!showInspector)}
       />
 
@@ -225,6 +228,17 @@ export function KnowlyStudio({ initialKbs }: KnowlyStudioProps) {
         onLogout={async () => {
           await authState.logout();
           showToast('Switched to Demo Workspace');
+        }}
+      />
+
+      <IntegrationsModal
+        isOpen={showIntegrationsModal}
+        selectedKbId={kbState.selectedKbId}
+        onClose={() => setShowIntegrationsModal(false)}
+        onDocumentsUpdated={() => {
+          if (kbState.selectedKbId) {
+            void kbState.loadDocuments(kbState.selectedKbId);
+          }
         }}
       />
     </div>

@@ -1,23 +1,14 @@
 import * as fs from 'fs/promises';
 import * as path from 'path';
 import { Worker, Job } from 'bullmq';
-import Redis from 'ioredis';
 import { S3Client, GetObjectCommand } from '@aws-sdk/client-s3';
-import {
-  QueueName,
-  DocumentIngestionJobData,
-  DocumentStatus,
-} from '@knowly/shared';
+import { QueueName, DocumentIngestionJobData, DocumentStatus } from '@knowly/shared';
 import { prisma } from '@knowly/database';
-
-interface ProcessedChunk {
-  chunkIndex: number;
-  content: string;
-  tokenCount: number;
-  pageNumber?: number;
-  metadata: Record<string, unknown>;
-  embedding?: number[];
-}
+import {
+  createWorkerRedisClient,
+  indexDocumentBytes,
+  resolvePythonServiceBaseUrl,
+} from './document-indexer.helper';
 
 async function loadDocumentBytes(fileKey: string, baseUploadDir: string): Promise<Buffer> {
   if (process.env.STORAGE_DRIVER === 's3') {
@@ -46,31 +37,16 @@ async function loadDocumentBytes(fileKey: string, baseUploadDir: string): Promis
 
 /**
  * BullMQ worker orchestrating asynchronous document ingestion.
- * Extraction (PDF/DOCX/OCR), chunking, embedding, and ChromaDB indexing
- * are delegated exclusively to the Python RAG microservice to avoid duplicate logic.
  */
 export function createDocumentIngestionWorker(redisConnection: {
   host: string;
   port: number;
   password?: string;
 }) {
-  const rawRagUrl = (process.env.RAG_SERVICE_URL || 'http://localhost:8001')
-    .trim()
-    .replace(/\/+$/, '');
-  const pythonServiceBaseUrl = rawRagUrl.endsWith('/api/v1')
-    ? rawRagUrl.slice(0, -'/api/v1'.length)
-    : rawRagUrl;
+  const pythonServiceBaseUrl = resolvePythonServiceBaseUrl();
   const baseUploadDir =
     process.env.STORAGE_LOCAL_DIR || path.resolve(process.cwd(), '../../data/uploads');
-  const cacheRedis = new Redis({
-    host: redisConnection.host,
-    port: redisConnection.port,
-    password: redisConnection.password,
-    lazyConnect: true,
-    maxRetriesPerRequest: 1,
-    enableOfflineQueue: false,
-  });
-  cacheRedis.on('error', () => undefined);
+  const cacheRedis = createWorkerRedisClient(redisConnection);
 
   const worker = new Worker<DocumentIngestionJobData>(
     QueueName.DOCUMENT_INGESTION,
@@ -88,122 +64,22 @@ export function createDocumentIngestionWorker(redisConnection: {
         });
 
         const fileBytes = await loadDocumentBytes(fileKey, baseUploadDir);
-
-        console.log(`[Worker] Sending to Python RAG service: ${pythonServiceBaseUrl}/api/v1/process-document`);
-        const res = await fetch(`${pythonServiceBaseUrl}/api/v1/process-document`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            document_id: documentId,
-            knowledge_base_id: knowledgeBaseId,
-            filename: originalFilename,
-            document_title: originalFilename,
-            file_bytes_base64: fileBytes.toString('base64'),
-            format,
-            chunk_size: 800,
-            chunk_overlap: 80,
-          }),
-          signal: AbortSignal.timeout(60000),
+        const { chunkCount, totalTokens } = await indexDocumentBytes({
+          documentId,
+          knowledgeBaseId,
+          filename: originalFilename,
+          format,
+          fileBytes,
+          pythonServiceBaseUrl,
+          cacheRedis,
         });
-
-        if (!res.ok) {
-          const detail = await res.text();
-          throw new Error(`Python RAG service returned HTTP ${res.status}: ${detail}`);
-        }
-
-        const data = (await res.json()) as {
-          chunks: Array<{
-            content: string;
-            metadata: {
-              chunk_index: number;
-              page_number?: number;
-              token_count: number;
-              heading_path?: string[];
-              parent_content?: string | null;
-              [key: string]: unknown;
-            };
-            embedding?: number[];
-          }>;
-          collection_name: string;
-        };
-
-        const chunksToSave: ProcessedChunk[] = data.chunks.map((c) => ({
-          chunkIndex: c.metadata.chunk_index,
-          content: c.content,
-          tokenCount: c.metadata.token_count,
-          pageNumber: c.metadata.page_number,
-          metadata: {
-            ...c.metadata,
-            headingPath: c.metadata.heading_path ?? [],
-            parentContent: c.metadata.parent_content ?? undefined,
-          },
-          embedding: c.embedding,
-        }));
-
-        console.log(
-          `[Worker] Python RAG service extracted & indexed ${chunksToSave.length} chunks in ChromaDB collection: ${data.collection_name}`,
-        );
-
-        await prisma.document.update({
-          where: { id: documentId },
-          data: { status: DocumentStatus.EMBEDDING },
-        });
-
-        await prisma.documentChunk.deleteMany({ where: { documentId } });
-
-        for (const chunk of chunksToSave) {
-          const created = await prisma.documentChunk.create({
-            data: {
-              documentId,
-              chunkIndex: chunk.chunkIndex,
-              content: chunk.content,
-              tokenCount: chunk.tokenCount,
-              pageNumber: chunk.pageNumber ?? 1,
-              metadata: chunk.metadata as object,
-            },
-          });
-
-          if (chunk.embedding && chunk.embedding.length === 384) {
-            const vectorLiteral = `[${chunk.embedding.join(',')}]`;
-            await prisma.$executeRaw`
-              UPDATE document_chunks
-              SET embedding = ${vectorLiteral}::vector
-              WHERE id = ${created.id}
-            `;
-          }
-        }
-
-        const totalTokens = chunksToSave.reduce((acc, c) => acc + c.tokenCount, 0);
-
-        await prisma.document.update({
-          where: { id: documentId },
-          data: {
-            status: DocumentStatus.INDEXED,
-            errorMessage: null,
-          },
-        });
-
-        // Invalidate cached RAG responses for this knowledge base
-        try {
-          if (cacheRedis.status === 'wait') {
-            await cacheRedis.connect();
-          }
-          const keysSetKey = `knowly:rag:keys:${knowledgeBaseId}`;
-          const exactKeys = await cacheRedis.smembers(keysSetKey);
-          const toDelete = [`knowly:rag:sem:${knowledgeBaseId}`, keysSetKey, ...exactKeys];
-          if (toDelete.length > 0) {
-            await cacheRedis.del(...toDelete);
-          }
-        } catch {
-          // Cache invalidation is best-effort
-        }
 
         console.log(`[Worker] Ingestion COMPLETE for "${originalFilename}" [${documentId}]`);
-        console.log(`Chunks Saved: ${chunksToSave.length} | Total Tokens: ~${totalTokens}\n`);
+        console.log(`Chunks Saved: ${chunkCount} | Total Tokens: ~${totalTokens}\n`);
 
         return {
           success: true,
-          chunkCount: chunksToSave.length,
+          chunkCount,
           totalTokens,
           indexedInChroma: true,
         };
@@ -224,16 +100,12 @@ export function createDocumentIngestionWorker(redisConnection: {
     },
     {
       connection: redisConnection,
-      concurrency: parseInt(process.env.WORKER_CONCURRENCY || '5', 10),
+      concurrency: 2,
     },
   );
 
-  worker.on('completed', (job, result) => {
-    console.log(`[Worker] Job ${job.id} marked as COMPLETED. Result:`, result);
-  });
-
   worker.on('failed', (job, err) => {
-    console.error(`[Worker] Job ${job?.id} FAILED:`, err.message);
+    console.error(`[Worker] Job ${job?.id} FAILED: ${err.message}`);
   });
 
   return worker;

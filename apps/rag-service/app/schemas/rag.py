@@ -84,3 +84,19 @@ class RerankResultItem(BaseModel):
 class RerankResponse(BaseModel):
     results: List[RerankResultItem]
 
+
+class ExtractUrlRequest(BaseModel):
+    url: str
+    is_sitemap: bool = False
+    max_pages: int = Field(default=10, ge=1, le=25)
+
+
+class ExtractedWebPage(BaseModel):
+    url: str
+    title: str
+    markdown: str
+
+
+class ExtractUrlResponse(BaseModel):
+    pages: List[ExtractedWebPage]
+

@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { PrismaModule } from '../prisma/prisma.module';
+import { McpClientModule } from '../mcp/mcp-client.module';
 import { RagController } from './rag.controller';
 import { RagService } from './rag.service';
 import { AgentWorkflowService } from './agent-workflow.service';
@@ -8,7 +9,7 @@ import { ConversationService } from './conversation.service';
 import { RagCacheService } from './rag-cache.service';
 
 @Module({
-  imports: [PrismaModule],
+  imports: [PrismaModule, McpClientModule],
   controllers: [RagController],
   providers: [RagService, AgentWorkflowService, VectorStoreService, ConversationService, RagCacheService],
   exports: [RagService, AgentWorkflowService, VectorStoreService, ConversationService, RagCacheService],

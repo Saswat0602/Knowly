@@ -3,6 +3,7 @@ import {
   HttpException,
   Injectable,
   Logger,
+  Optional,
 } from '@nestjs/common';
 import {
   AgentWorkflowRunner,
@@ -22,6 +23,7 @@ import { RagService } from './rag.service';
 import { ConversationService } from './conversation.service';
 import { createKnowledgeAgentTools } from './tools/knowledge-tools.factory';
 import { estimateTokenCostUsd } from '../usage/usage.service';
+import { McpClientService } from '../mcp/mcp-client.service';
 
 class AsyncEventQueue<T> {
   private readonly items: T[] = [];
@@ -76,10 +78,11 @@ export class AgentWorkflowService {
     private readonly prisma: PrismaService,
     private readonly ragService: RagService,
     private readonly conversations: ConversationService,
+    @Optional() private readonly mcpClient?: McpClientService,
   ) {}
 
-  private buildTools(dto: RagQueryDto, organizationId?: string) {
-    return createKnowledgeAgentTools({
+  private async buildTools(dto: RagQueryDto, organizationId?: string) {
+    const baseTools = createKnowledgeAgentTools({
       knowledgeBaseId: dto.knowledgeBaseId,
       organizationId,
       documentIds: dto.documentIds,
@@ -91,6 +94,10 @@ export class AgentWorkflowService {
       retrieveChunks: (kbId, q, topK, minScore, opts) =>
         this.ragService.retrieveChunks(kbId, q, topK, minScore, opts),
     });
+    const externalTools = this.mcpClient
+      ? await this.mcpClient.loadAgentToolsForWorkspace(organizationId)
+      : [];
+    return [...baseTools, ...externalTools];
   }
 
   async executeQuery(
@@ -112,11 +119,12 @@ export class AgentWorkflowService {
       inlineHistory: dto.history,
     });
 
+    const tools = await this.buildTools(dto, organizationId);
     const runner = new AgentWorkflowRunner(provider);
     const workflow = await runner.run({
       query: dto.query,
       history,
-      tools: this.buildTools(dto, organizationId),
+      tools,
       maxSteps: dto.maxAgentSteps ?? 3,
       topK: dto.topK ?? 5,
     });
@@ -208,11 +216,12 @@ export class AgentWorkflowService {
     const queue = new AsyncEventQueue<RagStreamEvent>();
     const runner = new AgentWorkflowRunner(provider);
 
+    const tools = await this.buildTools(dto, organizationId);
     const workflowPromise = runner
       .run({
         query: dto.query,
         history,
-        tools: this.buildTools(dto, organizationId),
+        tools,
         maxSteps: dto.maxAgentSteps ?? 3,
         topK: dto.topK ?? 5,
         callbacks: {

@@ -26,6 +26,13 @@ export enum QueueName {
   EMBEDDING_GENERATION = 'embedding-generation',
   VECTOR_INDEXING = 'vector-indexing',
   RAG_EVALUATION = 'rag-evaluation',
+  CONNECTOR_SYNC = 'connector-sync',
+}
+
+export enum ConnectorType {
+  WEB_URL = 'WEB_URL',
+  SITEMAP = 'SITEMAP',
+  GITHUB = 'GITHUB',
 }
 
 export enum JobPriority {

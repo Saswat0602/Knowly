@@ -11,8 +11,12 @@ from app.schemas.rag import (
     RerankRequest,
     RerankResponse,
     RerankResultItem,
+    ExtractUrlRequest,
+    ExtractUrlResponse,
+    ExtractedWebPage,
 )
 from app.services.extractor import DocumentExtractor
+from app.services.web_extractor import extract_sitemap_urls, fetch_url_as_markdown
 from app.services.chunker import TextChunker
 from app.services.chroma_service import chroma_service
 from app.services.reranker_service import reranker_service
@@ -125,6 +129,36 @@ async def rerank_chunks(request: RerankRequest):
     return RerankResponse(
         results=[RerankResultItem(id=r["id"], score=r["score"]) for r in ranked]
     )
+
+
+@router.post("/extract-url", response_model=ExtractUrlResponse)
+async def extract_url_content(request: ExtractUrlRequest):
+    """Fetch a Web URL or XML Sitemap and return clean Markdown pages for connector ingestion."""
+    try:
+        urls = (
+            await extract_sitemap_urls(request.url, max_urls=request.max_pages)
+            if request.is_sitemap
+            else [request.url]
+        )
+        pages: list[ExtractedWebPage] = []
+        for target_url in urls:
+            try:
+                title, markdown = await fetch_url_as_markdown(target_url)
+                if markdown:
+                    pages.append(
+                        ExtractedWebPage(
+                            url=target_url,
+                            title=title or target_url,
+                            markdown=markdown,
+                        )
+                    )
+            except Exception:
+                continue
+        return ExtractUrlResponse(pages=pages)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"URL extraction failed: {str(exc)}")
 
 
 @router.delete("/documents/{knowledge_base_id}/{document_id}")

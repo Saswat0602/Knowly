@@ -9,8 +9,13 @@ import {
   RagExecutionMode,
   RagStreamEvent,
   AgentStepDTO,
+  ApiKeyDTO,
   AuthSessionDTO,
+  ConnectorType,
   ConversationDTO,
+  CreateApiKeyResponseDTO,
+  DataConnectorDTO,
+  McpServerConnectionDTO,
   StageLatenciesDTO,
   TokenUsageDTO,
   UsageSummaryDTO,
@@ -317,6 +322,176 @@ export async function fetchUsageSummary(
     return (await res.json()) as UsageSummaryDTO;
   } catch {
     return null;
+  }
+}
+
+export async function fetchApiKeys(): Promise<ApiKeyDTO[]> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/auth/api-keys`, {
+      cache: 'no-store',
+      headers: { ...getAuthHeaders() },
+    });
+    if (!res.ok) return [];
+    return (await res.json()) as ApiKeyDTO[];
+  } catch {
+    return [];
+  }
+}
+
+export async function createApiKey(name: string): Promise<CreateApiKeyResponseDTO | null> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/auth/api-keys`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+      body: JSON.stringify({ name }),
+    });
+    if (!res.ok) return null;
+    return (await res.json()) as CreateApiKeyResponseDTO;
+  } catch {
+    return null;
+  }
+}
+
+export async function revokeApiKey(id: string): Promise<boolean> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/auth/api-keys/${id}`, {
+      method: 'DELETE',
+      headers: { ...getAuthHeaders() },
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
+export async function fetchMcpConnections(): Promise<McpServerConnectionDTO[]> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/mcp/connections`, {
+      cache: 'no-store',
+      headers: { ...getAuthHeaders() },
+    });
+    if (!res.ok) return [];
+    return (await res.json()) as McpServerConnectionDTO[];
+  } catch {
+    return [];
+  }
+}
+
+export async function createMcpConnection(payload: {
+  name: string;
+  url: string;
+  transportType: 'streamable_http' | 'sse';
+}): Promise<McpServerConnectionDTO | null> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/mcp/connections`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) return null;
+    return (await res.json()) as McpServerConnectionDTO;
+  } catch {
+    return null;
+  }
+}
+
+export async function syncMcpConnection(id: string): Promise<McpServerConnectionDTO | null> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/mcp/connections/${id}/sync`, {
+      method: 'POST',
+      headers: { ...getAuthHeaders() },
+    });
+    if (!res.ok) return null;
+    return (await res.json()) as McpServerConnectionDTO;
+  } catch {
+    return null;
+  }
+}
+
+export async function toggleMcpConnection(
+  id: string,
+  enabled: boolean,
+): Promise<McpServerConnectionDTO | null> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/mcp/connections/${id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+      body: JSON.stringify({ enabled }),
+    });
+    if (!res.ok) return null;
+    return (await res.json()) as McpServerConnectionDTO;
+  } catch {
+    return null;
+  }
+}
+
+export async function deleteMcpConnection(id: string): Promise<boolean> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/mcp/connections/${id}`, {
+      method: 'DELETE',
+      headers: { ...getAuthHeaders() },
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
+export async function fetchConnectors(kbId: string): Promise<DataConnectorDTO[]> {
+  try {
+    const res = await fetch(
+      `${API_BASE_URL}/connectors?knowledgeBaseId=${encodeURIComponent(kbId)}`,
+      { cache: 'no-store', headers: { ...getAuthHeaders() } },
+    );
+    if (!res.ok) return [];
+    return (await res.json()) as DataConnectorDTO[];
+  } catch {
+    return [];
+  }
+}
+
+export async function createConnector(payload: {
+  knowledgeBaseId: string;
+  name: string;
+  type: ConnectorType;
+  config: Record<string, unknown>;
+  syncCron?: string;
+}): Promise<DataConnectorDTO | null> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/connectors`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) return null;
+    return (await res.json()) as DataConnectorDTO;
+  } catch {
+    return null;
+  }
+}
+
+export async function triggerConnectorSync(id: string): Promise<DataConnectorDTO | null> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/connectors/${id}/sync`, {
+      method: 'POST',
+      headers: { ...getAuthHeaders() },
+    });
+    if (!res.ok) return null;
+    return (await res.json()) as DataConnectorDTO;
+  } catch {
+    return null;
+  }
+}
+
+export async function deleteConnector(id: string): Promise<boolean> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/connectors/${id}`, {
+      method: 'DELETE',
+      headers: { ...getAuthHeaders() },
+    });
+    return res.ok;
+  } catch {
+    return false;
   }
 }
 

@@ -11,6 +11,8 @@ import { QueueModule } from './modules/queue/queue.module';
 import { RagModule } from './modules/rag/rag.module';
 import { UsageModule } from './modules/usage/usage.module';
 import { EvaluationModule } from './modules/evaluation/evaluation.module';
+import { McpModule } from './modules/mcp/mcp.module';
+import { ConnectorsModule } from './modules/connectors/connectors.module';
 import { RequestIdMiddleware } from './common/middleware/request-id.middleware';
 import { RedisThrottlerStorage } from './common/throttler/redis-throttler.storage';
 
@@ -42,6 +44,8 @@ import { RedisThrottlerStorage } from './common/throttler/redis-throttler.storag
     RagModule,
     UsageModule,
     EvaluationModule,
+    McpModule,
+    ConnectorsModule,
   ],
 })
 export class AppModule implements NestModule {
