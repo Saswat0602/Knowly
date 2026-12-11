@@ -323,9 +323,9 @@
 ## Task 6D-9: GitHub Actions CI Pipeline
 **Description:** Automate lint, typecheck, build, NestJS unit tests, `ai-core` tests, and Python `pytest` on every pull request and push to `main`.
 **Acceptance criteria:**
-- [ ] `.github/workflows/ci.yml` installs pnpm + Node 22 + Python 3.12 dependencies cleanly and runs `pnpm lint`, `pnpm typecheck`, `pnpm build`, `pnpm --filter=api test`, `node --test packages/ai-core/dist/agents/agent-runner.test.js`, and `.venv/bin/pytest -v`.
+- [x] `.github/workflows/ci.yml` installs pnpm + Node 22 + Python 3.12 dependencies cleanly and runs `pnpm lint`, `pnpm typecheck`, `pnpm build`, `pnpm --filter=api test`, `node --test packages/ai-core/dist/agents/agent-runner.test.js`, and `.venv/bin/pytest -v`.
 **Verification:**
-- [ ] Manual check: Validate YAML syntax and run identical command sequence locally
+- [x] Manual check: Validate YAML syntax and run identical command sequence locally
 **Dependencies:** None
 **Files likely touched:**
 - `.github/workflows/ci.yml`
@@ -334,9 +334,9 @@
 ---
 
 ## Checkpoint: Phase 6D Complete
-- [ ] `pnpm lint && pnpm typecheck && pnpm build` pass with 0 errors
-- [ ] All NestJS + `ai-core` + Python tests pass
-- [ ] `/metrics`, Dockerfiles, and CI workflow validated
+- [x] `pnpm lint && pnpm typecheck && pnpm build` pass with 0 errors
+- [x] All NestJS + `ai-core` + Python tests pass
+- [x] `/metrics`, Dockerfiles, and CI workflow validated
 
 ---
 
