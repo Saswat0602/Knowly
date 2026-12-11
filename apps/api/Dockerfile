@@ -21,3 +21,4 @@ COPY --from=builder /app/apps/api/dist ./apps/api/dist
 EXPOSE 4000
 HEALTHCHECK --interval=15s --timeout=5s --retries=5 CMD wget -qO- http://localhost:4000/api/v1/health || exit 1
 CMD ["node", "apps/api/dist/main.js"]
+

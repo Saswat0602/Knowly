@@ -153,3 +153,4 @@ volumes:
   redis_prod_data:
   minio_prod_data:
   chroma_prod_data:
+
