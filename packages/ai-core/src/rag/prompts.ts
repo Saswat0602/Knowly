@@ -1,4 +1,9 @@
 import { ConversationHistoryTurn, RagCitationDTO } from '@knowly/shared';
+import {
+  CitationVerificationResult,
+  PROMPT_INJECTION_DEFENSE_RULE,
+  verifyInlineCitations,
+} from './citation-verifier.js';
 
 export const RAG_SYSTEM_PROMPT = `You are Knowly AI, an expert enterprise research and knowledge assistant.
 
@@ -9,7 +14,8 @@ CRITICAL INSTRUCTIONS:
 2. CITATIONS: Attribute every claim or fact using bracketed numerical citations corresponding to the sources in the context, e.g., [1], [2], or [1][2]. Place citations immediately after the relevant sentence or clause.
 3. INSUFFICIENT CONTEXT: If the provided context does not contain enough information to answer the question, state: "Based on the provided documents, I do not have sufficient information to answer this question." Do not attempt to guess.
 4. STRUCTURE: Use clear formatting, bullet points, or code blocks where appropriate for readability.
-5. NEUTRALITY: Maintain a professional, objective tone without unnecessary conversational filler.`;
+5. NEUTRALITY: Maintain a professional, objective tone without unnecessary conversational filler.
+6. ${PROMPT_INJECTION_DEFENSE_RULE}`;
 
 export const QUERY_REWRITE_SYSTEM_PROMPT = `You rewrite follow-up questions into standalone search queries for vector and keyword retrieval.
 Given the recent conversation history and the latest user question:
@@ -123,5 +129,32 @@ export function computeGroundednessScore(
 
   const combined = citationPresenceScore * 0.45 + Math.min(1, overlapRatio * 1.35) * 0.55;
   return Number(Math.max(0.1, Math.min(1, combined)).toFixed(2));
+}
+
+export interface GroundedEvaluationResult extends CitationVerificationResult {
+  groundednessScore: number;
+}
+
+/**
+ * Verifies inline [n] citations, strips orphaned references, and computes
+ * a composite groundedness score combining lexical evidence overlap and citation validity.
+ */
+export function evaluateGroundedResponse(
+  rawAnswer: string,
+  citations: RagCitationDTO[],
+): GroundedEvaluationResult {
+  const verification = verifyInlineCitations(rawAnswer, citations);
+  const lexicalScore = computeGroundednessScore(verification.cleanedAnswer, citations);
+  const groundednessScore = Number(
+    Math.max(
+      0,
+      Math.min(1, lexicalScore * 0.65 + verification.verificationScore * 0.35),
+    ).toFixed(2),
+  );
+
+  return {
+    ...verification,
+    groundednessScore,
+  };
 }
 

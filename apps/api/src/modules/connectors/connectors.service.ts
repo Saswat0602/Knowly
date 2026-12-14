@@ -13,7 +13,7 @@ import {
   QueueName,
 } from '@knowly/shared';
 import { PrismaService } from '../prisma/prisma.service';
-import { assertSafeExternalUrl } from '../mcp/mcp-url-guard';
+import { assertSafeExternalUrl, assertSafeExternalUrlWithDns } from '../mcp/mcp-url-guard';
 
 @Injectable()
 export class ConnectorsService {
@@ -140,6 +140,12 @@ export class ConnectorsService {
     }
 
     this.validateConfig(params.type, params.config);
+    if (
+      (params.type === ConnectorType.WEB_URL || params.type === ConnectorType.SITEMAP) &&
+      typeof params.config.url === 'string'
+    ) {
+      await assertSafeExternalUrlWithDns(params.config.url);
+    }
 
     const created = await this.prisma.dataConnector.create({
       data: {
@@ -185,6 +191,16 @@ export class ConnectorsService {
     });
     if (!existing) {
       throw new NotFoundException(`Connector ${id} not found`);
+    }
+
+    if (existing.type === ConnectorType.WEB_URL || existing.type === ConnectorType.SITEMAP) {
+      const cfg =
+        existing.config && typeof existing.config === 'object'
+          ? (existing.config as Record<string, unknown>)
+          : {};
+      if (typeof cfg.url === 'string' && cfg.url.trim()) {
+        await assertSafeExternalUrlWithDns(cfg.url);
+      }
     }
 
     const updated = await this.prisma.dataConnector.update({

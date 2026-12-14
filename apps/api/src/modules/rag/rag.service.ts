@@ -17,13 +17,14 @@ import {
   formatRagUserMessage,
   formatQueryRewritePrompt,
   rewriteQueryWithHistoryFallback,
-  computeGroundednessScore,
+  evaluateGroundedResponse,
   RetrievedChunk,
   fuseHybridResults,
   LexicalBoostReranker,
   OpenAIProvider,
   OpenRouterProvider,
   MockAIProvider,
+  ResilientLLMProvider,
   createDynamicLLMProvider,
   ILLMProvider,
   ChatMessage,
@@ -97,31 +98,46 @@ export class RagService {
     if (this.isValidApiKey(openRouterApiKey)) {
       const model = process.env.OPENROUTER_MODEL || 'meta-llama/llama-3.3-70b-instruct';
       this.logger.log(`🌐 OpenRouter API key detected. Initializing OpenRouterProvider with model: ${model}`);
-      this.llmProvider = new OpenRouterProvider({
+      const primary = new OpenRouterProvider({
         apiKey: openRouterApiKey,
         model,
       });
+      const fallbacks: ILLMProvider[] = this.isValidApiKey(openAiApiKey)
+        ? [
+            new OpenAIProvider({
+              apiKey: openAiApiKey,
+              chatModel: process.env.OPENAI_CHAT_MODEL || 'gpt-4o-mini',
+            }),
+          ]
+        : [];
+      this.llmProvider = this.wrapWithResilience(primary, fallbacks);
     } else if (this.isValidApiKey(openAiApiKey)) {
       this.logger.log('🔑 OpenAI API key detected. Initializing OpenAIProvider (gpt-4o-mini).');
-      this.llmProvider = new OpenAIProvider({
-        apiKey: openAiApiKey,
-        chatModel: process.env.OPENAI_CHAT_MODEL || 'gpt-4o-mini',
-      });
+      this.llmProvider = this.wrapWithResilience(
+        new OpenAIProvider({
+          apiKey: openAiApiKey,
+          chatModel: process.env.OPENAI_CHAT_MODEL || 'gpt-4o-mini',
+        }),
+      );
     } else {
       this.logger.log('⚡ Using zero-cost MockAIProvider for local development (no live API key found in .env).');
       this.llmProvider = new MockAIProvider();
     }
   }
 
-  /**
-   * Resolves the LLM provider to use for a request.
-   * Prioritizes user credentials configured dynamically in the UI.
-   */
-  resolveLLMProvider(customConfig?: UserLLMConfigDTO): ILLMProvider {
-    if (!customConfig || !customConfig.provider) {
-      return this.llmProvider;
+  private wrapWithResilience(primary: ILLMProvider, fallbacks: ILLMProvider[] = []): ILLMProvider {
+    if (primary.providerName === 'mock' && fallbacks.length === 0) {
+      return primary;
     }
+    return new ResilientLLMProvider({
+      primary,
+      fallbacks,
+      timeoutMs: Number(process.env.LLM_TIMEOUT_MS ?? 45_000),
+      logger: (msg) => this.logger.warn(msg),
+    });
+  }
 
+  private buildDynamicProvider(customConfig: UserLLMConfigDTO): ILLMProvider {
     if (customConfig.provider === 'mock') {
       return new MockAIProvider();
     }
@@ -151,6 +167,18 @@ export class RagService {
   }
 
   /**
+   * Resolves the LLM provider to use for a request.
+   * Prioritizes user credentials configured dynamically in the UI.
+   */
+  resolveLLMProvider(customConfig?: UserLLMConfigDTO): ILLMProvider {
+    if (!customConfig || !customConfig.provider) {
+      return this.llmProvider;
+    }
+
+    return this.wrapWithResilience(this.buildDynamicProvider(customConfig));
+  }
+
+  /**
    * Resolves LLM provider using priority:
    * (1) Explicit UI override -> (2) Decrypted Org Key Vault -> (3) .env / MockAIProvider,
    * and enforces monthly workspace USD budget caps prior to paid model calls.
@@ -166,7 +194,14 @@ export class RagService {
 
     let resolved: ILLMProvider;
     if (customConfig?.provider) {
-      resolved = this.resolveLLMProvider(customConfig);
+      const primary = this.buildDynamicProvider(customConfig);
+      const vaultFallback =
+        vaultEntry?.llmConfig?.provider &&
+        vaultEntry.llmConfig.provider !== customConfig.provider &&
+        vaultEntry.llmConfig.provider !== 'mock'
+          ? [this.buildDynamicProvider(vaultEntry.llmConfig)]
+          : [];
+      resolved = this.wrapWithResilience(primary, vaultFallback);
     } else if (vaultEntry?.llmConfig?.provider) {
       resolved = this.resolveLLMProvider(vaultEntry.llmConfig);
     } else {
@@ -839,7 +874,14 @@ export class RagService {
 
       const latencyMs = Date.now() - startTime;
       const modelUsed = `${provider.providerName}/${provider.modelName}`;
-      const groundednessScore = computeGroundednessScore(completion.content, citations);
+      const grounded = evaluateGroundedResponse(completion.content, citations);
+      if (grounded.orphanedCitationIds.length > 0) {
+        this.logger.warn(
+          `Stripped orphaned citations [${grounded.orphanedCitationIds.join(', ')}] in RAG query`,
+        );
+      }
+      const verifiedAnswer = grounded.cleanedAnswer;
+      const groundednessScore = grounded.groundednessScore;
       const estimatedCostUsd = estimateTokenCostUsd(
         completion.usage.promptTokens,
         completion.usage.completionTokens,
@@ -862,7 +904,7 @@ export class RagService {
             modelUsed,
           },
           {
-            answer: completion.content,
+            answer: verifiedAnswer,
             citations,
             groundednessScore,
             modelUsed,
@@ -878,7 +920,7 @@ export class RagService {
         conversationId,
         userQuery: dto.query,
         rewrittenQuery,
-        assistantAnswer: completion.content,
+        assistantAnswer: verifiedAnswer,
         citations,
         modelUsed,
         groundednessScore,
@@ -889,7 +931,7 @@ export class RagService {
       });
 
       return {
-        answer: completion.content,
+        answer: verifiedAnswer,
         citations,
         latencyMs,
         executionMode: 'standard',
@@ -1014,10 +1056,17 @@ export class RagService {
     const llmMs = Date.now() - llmStart;
 
     const latencyMs = Date.now() - startTime;
-    const groundednessScore = computeGroundednessScore(fullAnswer, citations);
+    const grounded = evaluateGroundedResponse(fullAnswer, citations);
+    if (grounded.orphanedCitationIds.length > 0) {
+      this.logger.warn(
+        `Stripped orphaned citations [${grounded.orphanedCitationIds.join(', ')}] in streamed RAG query`,
+      );
+    }
+    const verifiedAnswer = grounded.cleanedAnswer;
+    const groundednessScore = grounded.groundednessScore;
     const tokensUsed = this.resolveStreamingUsage(
       messages,
-      fullAnswer,
+      verifiedAnswer,
       modelUsed,
       reportedUsage,
     );
@@ -1037,7 +1086,7 @@ export class RagService {
           modelUsed,
         },
         {
-          answer: fullAnswer,
+          answer: verifiedAnswer,
           citations,
           groundednessScore,
           modelUsed,
@@ -1053,7 +1102,7 @@ export class RagService {
       conversationId,
       userQuery: dto.query,
       rewrittenQuery,
-      assistantAnswer: fullAnswer,
+      assistantAnswer: verifiedAnswer,
       citations,
       modelUsed,
       groundednessScore,

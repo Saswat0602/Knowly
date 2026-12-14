@@ -44,8 +44,8 @@ jobs:
       - name: Build all packages and apps
         run: pnpm build
 
-      - name: Run @knowly/ai-core agent & LangGraph tests
-        run: node --test packages/ai-core/dist/agents/*.test.js
+      - name: Run @knowly/ai-core agent, rag & resilience tests
+        run: pnpm --filter @knowly/ai-core test
 
       - name: Run NestJS API unit tests
         run: pnpm --filter=api test

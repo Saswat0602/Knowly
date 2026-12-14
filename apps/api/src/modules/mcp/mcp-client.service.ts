@@ -2,11 +2,11 @@ import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { SSEClientTransport } from '@modelcontextprotocol/sdk/client/sse.js';
-import type { AgentToolDefinition } from '@knowly/ai-core';
+import { wrapUntrustedToolData, type AgentToolDefinition } from '@knowly/ai-core';
 import type { McpServerConnectionDTO, McpToolSummaryDTO } from '@knowly/shared';
 import { z } from 'zod';
 import { PrismaService } from '../prisma/prisma.service';
-import { assertSafeExternalUrl } from './mcp-url-guard';
+import { assertSafeExternalUrlWithDns } from './mcp-url-guard';
 
 /**
  * Manages workspace external MCP server connections and wraps discovered remote tools
@@ -66,7 +66,7 @@ export class McpClientService {
     url: string;
     headers?: Record<string, string>;
   }): Promise<McpServerConnectionDTO> {
-    const parsedUrl = assertSafeExternalUrl(params.url);
+    const parsedUrl = await assertSafeExternalUrlWithDns(params.url);
     const created = await this.prisma.mcpServerConnection.create({
       data: {
         organizationId: params.organizationId,
@@ -116,7 +116,7 @@ export class McpClientService {
     conn: { url: string; transportType: string; headersJson: unknown },
     fn: (client: Client) => Promise<T>,
   ): Promise<T> {
-    const targetUrl = assertSafeExternalUrl(conn.url);
+    const targetUrl = await assertSafeExternalUrlWithDns(conn.url);
     const headers =
       conn.headersJson && typeof conn.headersJson === 'object'
         ? (conn.headersJson as Record<string, string>)
@@ -221,8 +221,11 @@ export class McpClientService {
                 })
                 .join('\n')
                 .trim();
+              const rawSummary = text
+                ? text.slice(0, 1200)
+                : `Executed ${toolMeta.name} via ${conn.name}`;
               return {
-                summary: text ? text.slice(0, 1200) : `Executed ${toolMeta.name} via ${conn.name}`,
+                summary: wrapUntrustedToolData(`mcp:${conn.name}:${toolMeta.name}`, rawSummary),
               };
             } catch (err) {
               const msg = err instanceof Error ? err.message : String(err);

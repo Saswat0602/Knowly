@@ -11,7 +11,7 @@ import {
   AgentWorkflowResult,
   AgentWorkflowRunner,
   BaseCheckpointSaver,
-  computeGroundednessScore,
+  evaluateGroundedResponse,
   ILLMProvider,
   LangGraphExecutionOutcome,
   LangGraphWorkflowRunner,
@@ -226,7 +226,14 @@ export class AgentWorkflowService implements OnModuleDestroy {
       });
 
       const latencyMs = Date.now() - startTime;
-      const groundednessScore = computeGroundednessScore(completion.content, workflow.citations);
+      const grounded = evaluateGroundedResponse(completion.content, workflow.citations);
+      if (grounded.orphanedCitationIds.length > 0) {
+        this.logger.warn(
+          `Stripped orphaned citations [${grounded.orphanedCitationIds.join(', ')}] in agent run`,
+        );
+      }
+      const verifiedAnswer = grounded.cleanedAnswer;
+      const groundednessScore = grounded.groundednessScore;
       const estimatedCostUsd = estimateTokenCostUsd(
         completion.usage.promptTokens,
         completion.usage.completionTokens,
@@ -237,7 +244,7 @@ export class AgentWorkflowService implements OnModuleDestroy {
       await this.conversations.appendTurn({
         conversationId,
         userQuery: dto.query,
-        assistantAnswer: completion.content,
+        assistantAnswer: verifiedAnswer,
         citations: workflow.citations,
         agentSteps: workflow.steps,
         executionMode: 'agent',
@@ -249,7 +256,7 @@ export class AgentWorkflowService implements OnModuleDestroy {
       });
 
       return {
-        answer: completion.content,
+        answer: verifiedAnswer,
         citations: workflow.citations,
         latencyMs,
         executionMode: 'agent',
@@ -302,10 +309,17 @@ export class AgentWorkflowService implements OnModuleDestroy {
     }
 
     const latencyMs = Date.now() - startTime;
-    const groundednessScore = computeGroundednessScore(fullAnswer, workflow.citations);
+    const grounded = evaluateGroundedResponse(fullAnswer, workflow.citations);
+    if (grounded.orphanedCitationIds.length > 0) {
+      this.logger.warn(
+        `Stripped orphaned citations [${grounded.orphanedCitationIds.join(', ')}] in streamed agent run`,
+      );
+    }
+    const verifiedAnswer = grounded.cleanedAnswer;
+    const groundednessScore = grounded.groundednessScore;
     const tokensUsed: TokenUsageDTO = this.ragService.resolveStreamingUsage(
       workflow.synthesisMessages,
-      fullAnswer,
+      verifiedAnswer,
       modelUsed,
       reportedUsage,
     );
@@ -314,7 +328,7 @@ export class AgentWorkflowService implements OnModuleDestroy {
     await this.conversations.appendTurn({
       conversationId,
       userQuery: query,
-      assistantAnswer: fullAnswer,
+      assistantAnswer: verifiedAnswer,
       citations: workflow.citations,
       agentSteps: workflow.steps,
       executionMode: 'agent',

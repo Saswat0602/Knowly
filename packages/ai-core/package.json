@@ -12,6 +12,7 @@
   },
   "scripts": {
     "build": "tsc",
+    "test": "node --test dist/agents/*.test.js dist/rag/*.test.js dist/resilience/*.test.js",
     "typecheck": "tsc --noEmit",
     "clean": "rimraf dist"
   },

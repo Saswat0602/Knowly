@@ -1,4 +1,5 @@
 import { RetrievedChunk } from './retrieval.js';
+import { wrapUntrustedToolData } from './citation-verifier.js';
 
 export interface SourceCitation {
   citationId: number;
@@ -48,7 +49,7 @@ export class ContextBuilder {
       });
 
       formattedBlocks.push(
-        `[Source ${citationId} | ${title}${pageInfo}${headingInfo}]:\n${contextBody}`,
+        `[Source ${citationId} | ${title}${pageInfo}${headingInfo}]:\n${wrapUntrustedToolData(`source-${citationId}`, contextBody)}`,
       );
       accumulatedTokens += estimatedTokens;
     }

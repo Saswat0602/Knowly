@@ -1,6 +1,7 @@
 import { ConversationHistoryTurn } from '@knowly/shared';
 import { AgentToolDefinition, AgentToolObservation } from './agent.types.js';
 import { RetrievedChunk } from '../rag/retrieval.js';
+import { PROMPT_INJECTION_DEFENSE_RULE, wrapUntrustedToolData } from '../rag/citation-verifier.js';
 
 export const AGENT_PLANNER_SYSTEM_PROMPT = `You are Knowly's Autonomous Agent Planner.
 Given a user's question, conversation history, and available tools, output a JSON execution plan.
@@ -37,7 +38,8 @@ CRITICAL GROUNDING INSTRUCTIONS:
 2. CITATIONS: Cite every document-derived claim using bracketed citation numbers like [1], [2].
 3. TOOL OUTPUTS: Integrate results from document catalog inspections or calculations transparently when present in TOOL OBSERVATIONS.
 4. HONESTY ON GAPS: If even after multi-step search some requested details are missing from the documents, explicitly state what was found and what is missing.
-5. STRUCTURE: Use clear headings, bullet points, or concise comparison tables when answering multi-part or comparative questions.`;
+5. STRUCTURE: Use clear headings, bullet points, or concise comparison tables when answering multi-part or comparative questions.
+6. ${PROMPT_INJECTION_DEFENSE_RULE}`;
 
 export function formatPlannerPrompt(
   query: string,
@@ -59,6 +61,14 @@ export function formatPlannerPrompt(
   return `AVAILABLE TOOLS:\n${toolCatalog}\n\nRECENT HISTORY:\n${recentHistory}\n\nUSER QUESTION:\n${query}\n\nJSON PLAN:`;
 }
 
+function formatObservationLine(obs: AgentToolObservation, prefix: string): string {
+  const trimmed = obs.summary.trimStart();
+  const body = trimmed.startsWith('<untrusted_tool_data ')
+    ? obs.summary
+    : wrapUntrustedToolData(obs.toolName, obs.summary);
+  return `${prefix} [${obs.toolName}]\n${body}`;
+}
+
 export function formatGraderPrompt(
   query: string,
   chunks: RetrievedChunk[],
@@ -70,14 +80,14 @@ export function formatGraderPrompt(
           .slice(0, 6)
           .map(
             (c, i) =>
-              `[${i + 1}] (${c.documentTitle ?? 'Document'}, score=${c.score}): ${c.content.slice(0, 320)}`,
+              `[${i + 1}] (${c.documentTitle ?? 'Document'}, score=${c.score}):\n${wrapUntrustedToolData(`excerpt-${i + 1}`, c.content.slice(0, 320))}`,
           )
           .join('\n')
       : 'No document chunks retrieved.';
 
   const obsPreview =
     observations.length > 0
-      ? observations.map((o) => `- ${o.toolName}: ${o.summary}`).join('\n')
+      ? observations.map((o) => formatObservationLine(o, '-')).join('\n')
       : 'None';
 
   return `USER QUESTION:\n${query}\n\nTOOL OBSERVATIONS:\n${obsPreview}\n\nRETRIEVED EXCERPTS:\n${chunkPreview}\n\nJSON EVALUATION:`;
@@ -90,7 +100,7 @@ export function formatSynthesisPrompt(
 ): string {
   const obsBlock =
     observations.length > 0
-      ? observations.map((o) => `• [${o.toolName}] ${o.summary}`).join('\n')
+      ? observations.map((o) => formatObservationLine(o, '•')).join('\n')
       : 'No supplementary tool outputs.';
 
   const contextBlock = contextText.trim()
