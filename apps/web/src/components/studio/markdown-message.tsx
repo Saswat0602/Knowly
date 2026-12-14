@@ -2,6 +2,18 @@
 
 import * as React from 'react';
 import { RagCitationDTO } from '@knowly/shared';
+import { Alert } from 'oryn-ui/alert';
+import { Button } from 'oryn-ui/button';
+import { Card } from 'oryn-ui/card';
+import { Separator } from 'oryn-ui/separator';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from 'oryn-ui/table';
 import { Check, Copy } from 'lucide-react';
 
 interface MarkdownMessageProps {
@@ -59,13 +71,15 @@ function CodeBlock({ language, code }: { language: string; code: string }) {
   };
 
   return (
-    <div className="my-2.5 rounded-lg border border-zinc-800 bg-[#07080C] overflow-hidden">
+    <Card className="my-2.5 rounded-lg border-zinc-800 bg-[#07080C] overflow-hidden shadow-none">
       <div className="flex items-center justify-between px-3 py-1.5 bg-zinc-900/80 border-b border-zinc-800 text-[11px] font-mono text-zinc-400">
         <span>{language || 'code'}</span>
-        <button
+        <Button
           type="button"
+          variant="ghost"
+          size="sm"
           onClick={handleCopy}
-          className="inline-flex items-center gap-1 text-zinc-400 hover:text-white cursor-pointer transition-colors"
+          className="h-6 px-2 gap-1 text-[11px] text-zinc-400 hover:text-white"
         >
           {copied ? (
             <>
@@ -78,12 +92,12 @@ function CodeBlock({ language, code }: { language: string; code: string }) {
               <span>Copy</span>
             </>
           )}
-        </button>
+        </Button>
       </div>
       <pre className="p-3 overflow-x-auto text-xs font-mono text-zinc-200 leading-relaxed">
         <code>{code}</code>
       </pre>
-    </div>
+    </Card>
   );
 }
 
@@ -151,19 +165,21 @@ function renderInlineWithCitations(
             const citation = citations.find((c) => c.citationId === id);
             const isSelected = activeCitation?.citationId === id;
             return (
-              <button
+              <Button
                 key={id}
                 type="button"
+                variant={isSelected ? 'default' : 'outline'}
+                size="sm"
                 onClick={() => citation && onSelectCitation?.(citation)}
                 title={citation ? `Source: ${citation.documentTitle}` : `Citation [${id}]`}
-                className={`inline-flex items-center px-1.5 py-0.5 rounded text-[11px] font-mono transition-all cursor-pointer ${
+                className={`h-auto px-1.5 py-0.5 rounded text-[11px] font-mono ${
                   isSelected
                     ? 'bg-white text-zinc-950 font-semibold shadow-xs'
-                    : 'bg-zinc-800 text-zinc-300 border border-zinc-700 hover:bg-zinc-700 hover:text-white'
+                    : 'bg-zinc-800 text-zinc-300 border-zinc-700 hover:bg-zinc-700 hover:text-white'
                 }`}
               >
                 [{id}]
-              </button>
+              </Button>
             );
           })}
         </span>
@@ -207,7 +223,7 @@ function renderMarkdownBlocks(
     }
 
     if (/^---+$/.test(trimmed)) {
-      nodes.push(<hr key={`hr-${i}`} className="my-3 border-zinc-800" />);
+      nodes.push(<Separator key={`hr-${i}`} className="my-3 bg-zinc-800" />);
       i += 1;
       continue;
     }
@@ -240,23 +256,26 @@ function renderMarkdownBlocks(
       if (alertMatch?.[1]) {
         const kind = alertMatch[1].toUpperCase();
         const body = quoteLines.slice(1).join(' ');
-        const colorCls =
+        const alertVariant =
           kind === 'TIP'
-            ? 'border-emerald-500/40 bg-emerald-500/[0.06] text-emerald-200'
+            ? 'success'
             : kind === 'IMPORTANT'
-              ? 'border-sky-500/40 bg-sky-500/[0.06] text-sky-200'
+              ? 'info'
               : kind === 'WARNING' || kind === 'CAUTION'
-                ? 'border-amber-500/40 bg-amber-500/[0.06] text-amber-200'
-                : 'border-zinc-600/60 bg-white/[0.03] text-zinc-200';
+                ? 'warning'
+                : 'default';
         nodes.push(
-          <div key={`alert-${i}`} className={`my-2.5 px-3.5 py-2.5 rounded-xl border-l-2 ${colorCls} text-sm space-y-1`}>
-            <div className="text-[11px] font-mono font-semibold uppercase tracking-wider opacity-80">
-              {kind}
-            </div>
+          <Alert
+            key={`alert-${i}`}
+            variant={alertVariant}
+            size="sm"
+            category={kind}
+            className="my-2.5 rounded-xl text-sm"
+          >
             <div className="leading-relaxed">
               {renderInlineWithCitations(body, citations, activeCitation, onSelectCitation)}
             </div>
-          </div>,
+          </Alert>,
         );
         continue;
       }
@@ -288,30 +307,31 @@ function renderMarkdownBlocks(
       }
 
       nodes.push(
-        <div key={`tbl-${i}`} className="my-2.5 overflow-x-auto rounded-lg border border-zinc-800">
-          <table className="w-full text-left text-xs border-collapse">
-            <thead className="bg-zinc-900/90 text-zinc-200 border-b border-zinc-800">
-              <tr>
-                {headers.map((h, hIdx) => (
-                  <th key={hIdx} className="px-3 py-2 font-semibold">
-                    {renderInlineWithCitations(h, citations, activeCitation, onSelectCitation)}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-zinc-800/70 bg-zinc-950/40 text-zinc-300">
-              {rows.map((r, rIdx) => (
-                <tr key={rIdx}>
-                  {r.map((cell, cIdx) => (
-                    <td key={cIdx} className="px-3 py-2 align-top">
-                      {renderInlineWithCitations(cell, citations, activeCitation, onSelectCitation)}
-                    </td>
-                  ))}
-                </tr>
+        <Table key={`tbl-${i}`} className="my-2.5 rounded-lg border-zinc-800 bg-zinc-950/40">
+          <TableHeader className="bg-zinc-900/90 border-zinc-800">
+            <TableRow className="border-zinc-800 hover:bg-transparent">
+              {headers.map((h, hIdx) => (
+                <TableHead
+                  key={hIdx}
+                  className="h-auto px-3 py-2 text-xs font-semibold normal-case tracking-normal text-zinc-200"
+                >
+                  {renderInlineWithCitations(h, citations, activeCitation, onSelectCitation)}
+                </TableHead>
               ))}
-            </tbody>
-          </table>
-        </div>,
+            </TableRow>
+          </TableHeader>
+          <TableBody className="divide-zinc-800/70">
+            {rows.map((r, rIdx) => (
+              <TableRow key={rIdx} className="border-zinc-800/70 hover:bg-zinc-900/40">
+                {r.map((cell, cIdx) => (
+                  <TableCell key={cIdx} className="px-3 py-2 text-xs align-top text-zinc-300">
+                    {renderInlineWithCitations(cell, citations, activeCitation, onSelectCitation)}
+                  </TableCell>
+                ))}
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>,
       );
       continue;
     }

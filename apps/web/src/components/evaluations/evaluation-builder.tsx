@@ -6,7 +6,12 @@ import type {
   KnowledgeBaseDTO,
   RagExecutionMode,
 } from '@knowly/shared';
-import { Button, Input } from '@knowly/ui';
+import { Alert } from 'oryn-ui/alert';
+import { Button } from 'oryn-ui/button';
+import { Card } from 'oryn-ui/card';
+import { Input } from 'oryn-ui/input';
+import { Label } from 'oryn-ui/label';
+import { Textarea } from 'oryn-ui/textarea';
 import {
   Select,
   SelectContent,
@@ -130,29 +135,35 @@ export function EvaluationBuilder({
   };
 
   return (
-    <section className="lg:col-span-5 rounded-2xl bg-[#10131C] p-5 sm:p-6 space-y-5 h-fit">
+    <Card className="lg:col-span-5 rounded-2xl border-white/[0.06] bg-[#10131C] p-5 sm:p-6 space-y-5 h-fit shadow-none">
       <div className="flex items-center justify-between gap-2">
         <h2 className="text-sm font-semibold text-white">Run Benchmark Suite</h2>
-        <button
+        <Button
           type="button"
+          variant="ghost"
+          size="sm"
           onClick={() => setShowJsonImport((v) => !v)}
-          className="h-8 inline-flex items-center gap-1.5 px-2.5 rounded-lg text-xs text-zinc-300 hover:text-white hover:bg-white/[0.06] cursor-pointer"
+          className="h-8 gap-1.5 px-2.5 text-xs text-zinc-300 hover:text-white hover:bg-white/[0.06]"
         >
           <Upload className="h-3.5 w-3.5" />
           <span>{showJsonImport ? 'Hide JSON' : 'Import JSON'}</span>
-        </button>
+        </Button>
       </div>
 
       {showJsonImport && (
         <div className="p-3.5 rounded-xl bg-[#090A0F] space-y-2.5">
-          <textarea
+          <Textarea
             rows={4}
             value={jsonInput}
             onChange={(e) => setJsonInput(e.target.value)}
             placeholder={`[{"query":"How does hybrid search work?","expectedAnswerKeywords":["RRF","pgvector"]}]`}
-            className="w-full rounded-lg bg-[#10131C] p-2.5 text-xs font-mono text-zinc-200 focus:outline-none ring-1 ring-white/[0.08]"
+            className="rounded-lg bg-[#10131C] border-white/[0.08] p-2.5 text-xs font-mono text-zinc-200"
           />
-          {jsonError && <p className="text-xs text-rose-400">{jsonError}</p>}
+          {jsonError && (
+            <Alert variant="destructive" size="sm" className="text-xs">
+              {jsonError}
+            </Alert>
+          )}
           <div className="flex justify-end">
             <Button type="button" size="sm" variant="secondary" className="h-8" onClick={handleImportJson}>
               Load Cases
@@ -164,9 +175,9 @@ export function EvaluationBuilder({
       <form onSubmit={handleSubmit} className="space-y-4">
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div className="space-y-1.5">
-            <label htmlFor="eval-kb-select" className="text-xs font-medium text-zinc-300">
+            <Label htmlFor="eval-kb-select" className="text-xs font-medium text-zinc-300">
               Knowledge Base
-            </label>
+            </Label>
             <Select value={selectedKbId} onValueChange={onSelectKb}>
               <SelectTrigger
                 id="eval-kb-select"
@@ -185,9 +196,9 @@ export function EvaluationBuilder({
           </div>
 
           <div className="space-y-1.5">
-            <label htmlFor="eval-mode-select" className="text-xs font-medium text-zinc-300">
+            <Label htmlFor="eval-mode-select" className="text-xs font-medium text-zinc-300">
               Execution Mode
-            </label>
+            </Label>
             <Select
               value={mode}
               onValueChange={(v) => setMode(v === 'agent' ? 'agent' : 'standard')}
@@ -210,47 +221,59 @@ export function EvaluationBuilder({
           </div>
         </div>
 
-        <Input
-          id="eval-suite-name"
-          name="suiteName"
-          label="Suite Name"
-          value={runName}
-          onChange={(e) => setRunName(e.target.value)}
-          placeholder="e.g. Hybrid Retrieval Regression"
-        />
+        <div className="space-y-1.5">
+          <Label htmlFor="eval-suite-name" className="text-xs font-medium text-zinc-300">
+            Suite Name
+          </Label>
+          <Input
+            id="eval-suite-name"
+            name="suiteName"
+            value={runName}
+            onChange={(e) => setRunName(e.target.value)}
+            placeholder="e.g. Hybrid Retrieval Regression"
+            className="bg-[#090A0F] border-white/[0.08] text-xs"
+          />
+        </div>
 
         <div className="space-y-2.5">
           <div className="flex items-center justify-between">
             <span className="text-xs font-medium text-zinc-300">Test Cases ({cases.length})</span>
-            <button
+            <Button
               type="button"
+              variant="ghost"
+              size="sm"
               onClick={() =>
                 setCases((prev) => [
                   ...prev,
                   { id: `case-${Date.now()}`, query: '', keywordsCsv: '', docIdsCsv: '' },
                 ])
               }
-              className="h-8 inline-flex items-center gap-1 px-2.5 rounded-lg text-xs text-emerald-400 hover:bg-emerald-500/10 cursor-pointer"
+              className="h-8 gap-1 px-2.5 text-xs text-emerald-400 hover:bg-emerald-500/10 hover:text-emerald-300"
             >
               <Plus className="h-3.5 w-3.5" />
               <span>Add Case</span>
-            </button>
+            </Button>
           </div>
 
           <div className="space-y-3 max-h-[380px] overflow-y-auto pr-1">
             {cases.map((item, idx) => (
-              <div key={item.id} className="p-3.5 rounded-xl bg-[#090A0F] space-y-2.5">
+              <Card
+                key={item.id}
+                className="p-3.5 rounded-xl border-white/[0.06] bg-[#090A0F] space-y-2.5 shadow-none"
+              >
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-xs font-mono text-zinc-500">Case #{idx + 1}</span>
                   {cases.length > 1 && (
-                    <button
+                    <Button
                       type="button"
+                      variant="ghost"
+                      size="icon"
                       onClick={() => setCases((prev) => prev.filter((c) => c.id !== item.id))}
-                      className="p-1 text-zinc-500 hover:text-rose-400 cursor-pointer"
+                      className="h-6 w-6 text-zinc-500 hover:text-rose-400 hover:bg-rose-500/10"
                       aria-label={`Remove case ${idx + 1}`}
                     >
                       <Trash2 className="h-3.5 w-3.5" />
-                    </button>
+                    </Button>
                   )}
                 </div>
                 <Input
@@ -263,6 +286,7 @@ export function EvaluationBuilder({
                       prev.map((c) => (c.id === item.id ? { ...c, query: e.target.value } : c)),
                     )
                   }
+                  className="bg-[#10131C] border-white/[0.08] text-xs"
                 />
                 <Input
                   id={`eval-case-keywords-${idx}`}
@@ -276,26 +300,32 @@ export function EvaluationBuilder({
                       ),
                     )
                   }
+                  className="bg-[#10131C] border-white/[0.08] text-xs"
                 />
-              </div>
+              </Card>
             ))}
           </div>
         </div>
 
-        {statusError && <p className="text-xs text-rose-400">{statusError}</p>}
+        {statusError && (
+          <Alert variant="destructive" size="sm" className="text-xs">
+            {statusError}
+          </Alert>
+        )}
 
         <Button
           type="submit"
-          variant="primary"
-          size="md"
-          disabled={isRunning || !selectedKbId}
+          variant="default"
+          size="default"
+          loading={isRunning}
+          disabled={!selectedKbId}
           className="w-full h-10 text-xs font-semibold gap-2"
         >
-          <Play className="h-3.5 w-3.5" />
+          {!isRunning && <Play className="h-3.5 w-3.5" />}
           <span>{isRunning ? 'Running & Scoring Suite...' : 'Run & Persist Evaluation'}</span>
         </Button>
       </form>
-    </section>
+    </Card>
   );
 }
 

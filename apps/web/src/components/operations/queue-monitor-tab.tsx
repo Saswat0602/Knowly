@@ -1,7 +1,8 @@
 'use client';
 
 import * as React from 'react';
-import { Button } from '@knowly/ui';
+import { Button } from 'oryn-ui/button';
+import { Card } from 'oryn-ui/card';
 import { RefreshCw, RotateCcw } from 'lucide-react';
 import type { QueueStatusSummaryDTO } from '@/services/operations.service';
 
@@ -45,7 +46,7 @@ export function QueueMonitorTab({
           <Button
             type="button"
             variant="secondary"
-            size="md"
+            size="default"
             className="h-9 bg-white/[0.06] border-0"
             onClick={onRefresh}
           >
@@ -54,13 +55,14 @@ export function QueueMonitorTab({
           </Button>
           <Button
             type="button"
-            variant="primary"
-            size="md"
+            variant="default"
+            size="default"
             className="h-9"
-            disabled={isRetrying || queues.every((q) => q.counts.failed === 0)}
+            loading={isRetrying}
+            disabled={queues.every((q) => q.counts.failed === 0)}
             onClick={() => void handleRetry()}
           >
-            <RotateCcw className="h-3.5 w-3.5" />
+            {!isRetrying && <RotateCcw className="h-3.5 w-3.5" />}
             <span>{isRetrying ? 'Retrying...' : 'Retry All Failed'}</span>
           </Button>
         </div>
@@ -68,7 +70,10 @@ export function QueueMonitorTab({
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {queues.map((q) => (
-          <div key={q.queue} className="rounded-2xl bg-[#10131C] p-5 space-y-4">
+          <Card
+            key={q.queue}
+            className="rounded-2xl border-white/[0.06] bg-[#10131C] p-5 space-y-4 shadow-none"
+          >
             <div className="flex items-center justify-between">
               <span className="text-sm font-semibold font-mono text-white">{q.queue}</span>
               {q.counts.failed > 0 && (
@@ -122,7 +127,7 @@ export function QueueMonitorTab({
                 </div>
               </div>
             )}
-          </div>
+          </Card>
         ))}
       </div>
     </div>

@@ -2,7 +2,14 @@
 
 import * as React from 'react';
 import type { DocumentDTO, DocumentStatus, UserRole } from '@knowly/shared';
-import { Button, Input } from '@knowly/ui';
+import { Alert } from 'oryn-ui/alert';
+import { Badge } from 'oryn-ui/badge';
+import { Button } from 'oryn-ui/button';
+import { Card } from 'oryn-ui/card';
+import { EmptyState } from 'oryn-ui/empty-state';
+import { FileUpload } from 'oryn-ui/file-upload';
+import { Input } from 'oryn-ui/input';
+import { Spinner } from 'oryn-ui/spinner';
 import {
   Select,
   SelectContent,
@@ -17,7 +24,6 @@ import {
   RotateCcw,
   Search,
   Trash2,
-  UploadCloud,
 } from 'lucide-react';
 import { DocumentStatus as DocStatusEnum, UserRole as RoleEnum } from '@knowly/shared';
 
@@ -54,29 +60,45 @@ function StatusBadge({ status, chunkCount }: { status: DocumentStatus; chunkCoun
   switch (status) {
     case DocStatusEnum.INDEXED:
       return (
-        <span className="inline-flex items-center text-xs font-mono text-emerald-300 bg-emerald-500/12 px-2.5 py-1 rounded-md">
+        <Badge
+          variant="success"
+          size="sm"
+          className="text-xs font-mono bg-emerald-500/12 text-emerald-300 border-0 px-2.5 py-1 rounded-md"
+        >
           {chunkCount} {chunkCount === 1 ? 'chunk' : 'chunks'}
-        </span>
+        </Badge>
       );
     case DocStatusEnum.EXTRACTING:
     case DocStatusEnum.CHUNKING:
     case DocStatusEnum.EMBEDDING:
       return (
-        <span className="inline-flex items-center text-xs text-amber-300 bg-amber-500/12 px-2.5 py-1 rounded-md">
+        <Badge
+          variant="warning"
+          size="sm"
+          className="text-xs bg-amber-500/12 text-amber-300 border-0 px-2.5 py-1 rounded-md"
+        >
           {status.toLowerCase()}...
-        </span>
+        </Badge>
       );
     case DocStatusEnum.FAILED:
       return (
-        <span className="inline-flex items-center text-xs text-rose-300 bg-rose-500/12 px-2.5 py-1 rounded-md">
+        <Badge
+          variant="destructive"
+          size="sm"
+          className="text-xs bg-rose-500/12 text-rose-300 border-0 px-2.5 py-1 rounded-md"
+        >
           Failed
-        </span>
+        </Badge>
       );
     default:
       return (
-        <span className="inline-flex items-center text-xs font-mono text-zinc-400 bg-white/[0.06] px-2.5 py-1 rounded-md">
+        <Badge
+          variant="secondary"
+          size="sm"
+          className="text-xs font-mono text-zinc-400 bg-white/[0.06] px-2.5 py-1 rounded-md"
+        >
           Queued
-        </span>
+        </Badge>
       );
   }
 }
@@ -112,8 +134,6 @@ export function DocumentsPanel({
   onRequestDeleteDoc,
 }: DocumentsPanelProps) {
   const [searchQuery, setSearchQuery] = React.useState('');
-  const [isDragging, setIsDragging] = React.useState(false);
-  const fileInputRef = React.useRef<HTMLInputElement | null>(null);
 
   const filteredDocs = React.useMemo(() => {
     if (!searchQuery.trim()) return documents;
@@ -121,65 +141,35 @@ export function DocumentsPanel({
     return documents.filter((d) => d.title.toLowerCase().includes(q));
   }, [documents, searchQuery]);
 
-  const handleFileSelection = async (files: FileList | null) => {
-    if (!files || files.length === 0) return;
-    await onUploadFile(files[0]);
-    if (fileInputRef.current) fileInputRef.current.value = '';
-  };
-
   return (
     <div className="space-y-5">
-      <div
-        onDragOver={(e) => {
-          e.preventDefault();
-          setIsDragging(true);
+      <FileUpload
+        accept=".pdf,.docx,.txt,.md,.markdown,.mdx"
+        multiple={false}
+        maxSize={50 * 1024 * 1024}
+        value={[]}
+        disabled={isUploading || !selectedKbId}
+        variant="compact"
+        title={
+          isUploading
+            ? 'Uploading & queueing for chunking...'
+            : 'Drop a document or click to browse'
+        }
+        description="Supports PDF, DOCX, Markdown / MDX, and TXT up to 50MB"
+        onChange={(files) => {
+          if (files[0]) void onUploadFile(files[0]);
         }}
-        onDragLeave={(e) => {
-          e.preventDefault();
-          setIsDragging(false);
-        }}
-        onDrop={(e) => {
-          e.preventDefault();
-          setIsDragging(false);
-          void handleFileSelection(e.dataTransfer.files);
-        }}
-        onClick={() => fileInputRef.current?.click()}
-        className={`rounded-2xl p-6 text-center cursor-pointer transition-colors border border-dashed ${
-          isDragging
-            ? 'border-emerald-400/50 bg-emerald-500/[0.06]'
-            : 'border-white/[0.1] hover:border-white/[0.2] bg-[#10131C] hover:bg-[#141824]'
-        }`}
-      >
-        <input
-          ref={fileInputRef}
-          type="file"
-          accept=".pdf,.docx,.txt,.md,.markdown,.mdx"
-          className="hidden"
-          onChange={(e) => void handleFileSelection(e.target.files)}
-          disabled={isUploading || !selectedKbId}
-        />
-        <div className="flex flex-col sm:flex-row items-center justify-center gap-3">
-          <div className="h-10 w-10 rounded-xl bg-white/[0.06] flex items-center justify-center text-emerald-400 shrink-0">
-            <UploadCloud className="h-5 w-5" />
-          </div>
-          <div className="sm:text-left">
-            <div className="text-sm font-medium text-white">
-              {isUploading
-                ? 'Uploading & queueing for chunking...'
-                : 'Drop a document or click to browse'}
-            </div>
-            <div className="text-xs text-zinc-400 mt-0.5">
-              Supports PDF, DOCX, Markdown / MDX, and TXT up to 50MB
-            </div>
-          </div>
-        </div>
-      </div>
+      />
 
       {uploadStatus && (
-        <div className="px-4 py-2.5 rounded-xl bg-[#141722] text-xs text-zinc-200 flex items-center gap-2.5">
-          <RefreshCw className="h-3.5 w-3.5 animate-spin text-emerald-400 shrink-0" />
-          <span>{uploadStatus}</span>
-        </div>
+        <Alert
+          variant="default"
+          size="sm"
+          loading
+          className="rounded-xl bg-[#141722] border-white/[0.06] text-xs text-zinc-200"
+        >
+          {uploadStatus}
+        </Alert>
       )}
 
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -188,18 +178,17 @@ export function DocumentsPanel({
             id="knowledge-doc-filter"
             name="docFilter"
             type="text"
-            inputSize="sm"
             placeholder="Filter documents..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            startAdornment={<Search className="h-3.5 w-3.5" />}
-            className="h-9 bg-[#11141D] border-0"
+            leftIcon={<Search className="h-3.5 w-3.5" />}
+            className="h-9 bg-[#11141D] border-0 text-xs"
           />
         </div>
         <Button
           type="button"
           variant="ghost"
-          size="md"
+          size="default"
           className="h-9 text-xs bg-white/[0.04] hover:bg-white/[0.08]"
           onClick={onRefresh}
         >
@@ -208,20 +197,19 @@ export function DocumentsPanel({
         </Button>
       </div>
 
-      <div className="rounded-2xl bg-[#10131C] divide-y divide-white/[0.05] overflow-hidden">
+      <Card className="rounded-2xl border-white/[0.06] bg-[#10131C] divide-y divide-white/[0.05] overflow-hidden shadow-none">
         {isLoadingDocs ? (
           <div className="py-12 text-center text-xs text-zinc-400 space-y-2">
-            <RefreshCw className="h-5 w-5 animate-spin mx-auto text-emerald-400" />
+            <Spinner size="md" className="mx-auto text-emerald-400" label="Loading documents" />
             <div>Loading documents...</div>
           </div>
         ) : filteredDocs.length === 0 ? (
-          <div className="py-14 px-6 text-center space-y-2">
-            <FileText className="h-8 w-8 mx-auto text-zinc-600" />
-            <div className="text-sm font-medium text-zinc-300">No documents found</div>
-            <p className="text-xs text-zinc-500">
-              Upload files above or connect a Notion/GitHub/Web source in Integrations.
-            </p>
-          </div>
+          <EmptyState
+            icon={FileText}
+            title="No documents found"
+            description="Upload files above or connect a Notion/GitHub/Web source in Integrations."
+            className="py-14 px-6"
+          />
         ) : (
           filteredDocs.map((doc) => {
             const aclValue = getAclPresetValue(doc.allowedRoles);
@@ -235,13 +223,15 @@ export function DocumentsPanel({
                 }`}
               >
                 <div className="flex items-center gap-3 min-w-0 flex-1">
-                  <span
+                  <Badge
+                    variant="secondary"
+                    size="sm"
                     className={`text-[11px] font-mono font-semibold px-2 py-1 rounded-md shrink-0 ${getFormatStyle(
                       doc.format,
                     )}`}
                   >
                     {doc.format === 'MARKDOWN' ? 'MD' : doc.format}
-                  </span>
+                  </Badge>
                   <div className="min-w-0">
                     <div className="text-sm font-medium text-white truncate">{doc.title}</div>
                     <div className="text-xs text-zinc-500 font-mono mt-0.5">
@@ -301,21 +291,23 @@ export function DocumentsPanel({
                     </Button>
                   )}
 
-                  <button
+                  <Button
                     type="button"
+                    variant="ghost"
+                    size="icon"
                     onClick={() => onRequestDeleteDoc({ id: doc.id, title: doc.title })}
-                    className="h-9 w-9 inline-flex items-center justify-center rounded-lg text-zinc-400 hover:text-rose-400 hover:bg-rose-500/10 transition-colors cursor-pointer"
+                    className="h-9 w-9 text-zinc-400 hover:text-rose-400 hover:bg-rose-500/10"
                     title="Delete document"
                     aria-label={`Delete ${doc.title}`}
                   >
                     <Trash2 className="h-4 w-4" />
-                  </button>
+                  </Button>
                 </div>
               </div>
             );
           })
         )}
-      </div>
+      </Card>
     </div>
   );
 }

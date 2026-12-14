@@ -3,7 +3,11 @@
 import * as React from 'react';
 import Link from 'next/link';
 import { KnowledgeBaseDTO, RagCitationDTO, UserLLMConfigDTO } from '@knowly/shared';
-import { Button } from '@knowly/ui';
+import { Button, buttonVariants } from 'oryn-ui/button';
+import { ButtonGroup, ButtonGroupItem } from 'oryn-ui/button-group';
+import { cn } from 'oryn-ui/core';
+import { ScrollArea } from 'oryn-ui/scroll-area';
+import { toast } from 'oryn-ui/sonner';
 import {
   Select,
   SelectContent,
@@ -13,7 +17,6 @@ import {
 } from 'oryn-ui/select';
 import {
   BookOpen,
-  CheckCircle2,
   Cpu,
   FolderOpen,
   MessageSquare,
@@ -44,13 +47,7 @@ export function KnowlyStudio({ initialKbs, initialSelectedKbId }: KnowlyStudioPr
   const [activeCitation, setActiveCitation] = React.useState<RagCitationDTO | null>(null);
   const [showSettingsModal, setShowSettingsModal] = React.useState(false);
   const [showAuthModal, setShowAuthModal] = React.useState(false);
-  const [toastMessage, setToastMessage] = React.useState<string | null>(null);
   const [confirmDeleteConvId, setConfirmDeleteConvId] = React.useState<string | null>(null);
-
-  const showToast = React.useCallback((message: string) => {
-    setToastMessage(message);
-    setTimeout(() => setToastMessage(null), 3000);
-  }, []);
 
   const kbState = useKnowledgeBases(initialKbs, initialSelectedKbId);
   const {
@@ -123,17 +120,17 @@ export function KnowlyStudio({ initialKbs, initialSelectedKbId }: KnowlyStudioPr
 
   const handleSaveLlmConfig = (nextConfig: UserLLMConfigDTO) => {
     const saved = saveLlmConfig(nextConfig);
-    showToast(
-      saved
-        ? `Saved: ${nextConfig.provider.toUpperCase()} (${nextConfig.model || 'default'})`
-        : 'Failed to save settings',
-    );
+    if (saved) {
+      toast.success(`Saved: ${nextConfig.provider.toUpperCase()} (${nextConfig.model || 'default'})`);
+    } else {
+      toast.error('Failed to save settings');
+    }
     setShowSettingsModal(false);
   };
 
   const handleResetLlmConfig = () => {
     resetLlmConfig();
-    showToast('Reset to Local Mock Synthesizer');
+    toast.success('Reset to Local Mock Synthesizer');
     setShowSettingsModal(false);
   };
 
@@ -148,7 +145,7 @@ export function KnowlyStudio({ initialKbs, initialSelectedKbId }: KnowlyStudioPr
       <Button
         type="button"
         variant="secondary"
-        size="md"
+        size="default"
         className="w-full h-9 justify-start gap-2 bg-white/[0.06] hover:bg-white/[0.1] border-0 text-xs font-medium text-white shrink-0"
         onClick={() => {
           startNewChat();
@@ -163,45 +160,51 @@ export function KnowlyStudio({ initialKbs, initialSelectedKbId }: KnowlyStudioPr
         Recent Conversations
       </div>
 
-      <div className="flex-1 overflow-y-auto space-y-1 pr-0.5">
-        {conversations.length === 0 ? (
-          <p className="text-[11px] text-zinc-500 px-2 py-2">
-            No saved threads in this Knowledge Base yet.
-          </p>
-        ) : (
-          conversations.map((conv) => {
-            const isActive = activeConversationId === conv.id;
-            return (
-              <div
-                key={conv.id}
-                className={`group flex items-center justify-between gap-1.5 rounded-lg px-2.5 py-2 text-xs transition-colors ${
-                  isActive
-                    ? 'bg-white/[0.09] text-white'
-                    : 'text-zinc-400 hover:bg-white/[0.04] hover:text-zinc-100'
-                }`}
-              >
-                <button
-                  type="button"
-                  onClick={() => void selectConversation(conv.id)}
-                  className="flex items-center gap-2 min-w-0 flex-1 text-left cursor-pointer"
+      <ScrollArea className="flex-1 pr-0.5" scrollbarVariant="subtle" scrollbarSize="sm">
+        <div className="space-y-1">
+          {conversations.length === 0 ? (
+            <p className="text-[11px] text-zinc-500 px-2 py-2">
+              No saved threads in this Knowledge Base yet.
+            </p>
+          ) : (
+            conversations.map((conv) => {
+              const isActive = activeConversationId === conv.id;
+              return (
+                <div
+                  key={conv.id}
+                  className={`group flex items-center justify-between gap-1.5 rounded-lg px-2 py-1 text-xs transition-colors ${
+                    isActive
+                      ? 'bg-white/[0.09] text-white'
+                      : 'text-zinc-400 hover:bg-white/[0.04] hover:text-zinc-100'
+                  }`}
                 >
-                  <MessageSquare className="h-3.5 w-3.5 shrink-0 text-zinc-500" />
-                  <span className="truncate">{conv.title}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setConfirmDeleteConvId(conv.id)}
-                  className="opacity-0 group-hover:opacity-100 p-1 text-zinc-500 hover:text-rose-400 rounded transition-opacity cursor-pointer shrink-0"
-                  aria-label={`Delete ${conv.title}`}
-                  title="Delete conversation"
-                >
-                  <Trash2 className="h-3 w-3" />
-                </button>
-              </div>
-            );
-          })
-        )}
-      </div>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => void selectConversation(conv.id)}
+                    className="h-7 px-1 flex-1 min-w-0 justify-start gap-2 text-xs font-normal hover:bg-transparent text-inherit"
+                  >
+                    <MessageSquare className="h-3.5 w-3.5 shrink-0 text-zinc-500" />
+                    <span className="truncate">{conv.title}</span>
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    onClick={() => setConfirmDeleteConvId(conv.id)}
+                    className="h-6 w-6 opacity-0 group-hover:opacity-100 text-zinc-500 hover:text-rose-400 hover:bg-rose-500/10 transition-opacity shrink-0"
+                    aria-label={`Delete ${conv.title}`}
+                    title="Delete conversation"
+                  >
+                    <Trash2 className="h-3 w-3" />
+                  </Button>
+                </div>
+              );
+            })
+          )}
+        </div>
+      </ScrollArea>
     </div>
   );
 
@@ -235,7 +238,10 @@ export function KnowlyStudio({ initialKbs, initialSelectedKbId }: KnowlyStudioPr
 
       <Link
         href={selectedKbId ? `/knowledge?kbId=${encodeURIComponent(selectedKbId)}` : '/knowledge'}
-        className="hidden sm:inline-flex h-9 items-center gap-1.5 px-3 rounded-lg bg-white/[0.04] hover:bg-white/[0.08] text-xs text-zinc-300 hover:text-white transition-colors whitespace-nowrap shrink-0"
+        className={cn(
+          buttonVariants({ variant: 'ghost', size: 'default' }),
+          'hidden sm:inline-flex h-9 gap-1.5 px-3 bg-white/[0.04] hover:bg-white/[0.08] text-xs text-zinc-300 hover:text-white shrink-0',
+        )}
         title="Upload documents, edit persona, or manage sharing"
       >
         <FolderOpen className="h-3.5 w-3.5 text-zinc-400 shrink-0" />
@@ -246,40 +252,45 @@ export function KnowlyStudio({ initialKbs, initialSelectedKbId }: KnowlyStudioPr
 
   const headerRight = (
     <>
-      <div
-        className="inline-flex items-center rounded-lg bg-white/[0.04] p-1 gap-1"
-        role="group"
+      <ButtonGroup
+        segmented
+        size="sm"
+        value={executionMode}
+        onValueChange={(val) => {
+          if (val === 'standard' || val === 'agent') setExecutionMode(val);
+        }}
         aria-label="Execution mode"
+        className="bg-white/[0.04] border-0 p-1 gap-1"
       >
-        <button
-          type="button"
-          onClick={() => setExecutionMode('standard')}
-          className={`h-7 px-3 rounded-md text-xs font-medium transition-colors cursor-pointer ${
+        <ButtonGroupItem
+          value="standard"
+          className={cn(
+            'h-7 px-3 rounded-md text-xs font-medium',
             executionMode === 'standard'
               ? 'bg-white/[0.12] text-white'
-              : 'text-zinc-400 hover:text-zinc-200'
-          }`}
+              : 'text-zinc-400 hover:text-zinc-200 hover:bg-transparent',
+          )}
         >
           Standard
-        </button>
-        <button
-          type="button"
-          onClick={() => setExecutionMode('agent')}
-          className={`h-7 inline-flex items-center gap-1.5 px-3 rounded-md text-xs font-medium transition-colors cursor-pointer ${
+        </ButtonGroupItem>
+        <ButtonGroupItem
+          value="agent"
+          className={cn(
+            'h-7 gap-1.5 px-3 rounded-md text-xs font-medium',
             executionMode === 'agent'
               ? 'bg-emerald-500/20 text-emerald-300'
-              : 'text-zinc-400 hover:text-zinc-200'
-          }`}
+              : 'text-zinc-400 hover:text-zinc-200 hover:bg-transparent',
+          )}
         >
           <Cpu className="h-3.5 w-3.5" />
           <span>Agentic</span>
-        </button>
-      </div>
+        </ButtonGroupItem>
+      </ButtonGroup>
 
       <Button
         type="button"
         variant="ghost"
-        size="md"
+        size="default"
         onClick={() => setShowInspector((prev) => !prev)}
         className={`h-9 px-3 text-xs gap-2 ${
           showInspector
@@ -348,13 +359,6 @@ export function KnowlyStudio({ initialKbs, initialSelectedKbId }: KnowlyStudioPr
         )}
       </AppShell>
 
-      {toastMessage && (
-        <div className="fixed bottom-6 right-6 z-50 flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#151823] text-xs text-white shadow-2xl ring-1 ring-white/[0.1]">
-          <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0" />
-          <span>{toastMessage}</span>
-        </div>
-      )}
-
       <LlmSettingsModal
         isOpen={showSettingsModal}
         config={llmConfig}
@@ -372,12 +376,12 @@ export function KnowlyStudio({ initialKbs, initialSelectedKbId }: KnowlyStudioPr
         onClose={() => setShowAuthModal(false)}
         onAuthenticate={async (mode, payload) => {
           const profile = await authState.authenticate(mode, payload);
-          if (profile) showToast(`Signed in to ${profile.organization.name}`);
+          if (profile) toast.success(`Signed in to ${profile.organization.name}`);
           return profile;
         }}
         onLogout={async () => {
           await authState.logout();
-          showToast('Switched to Demo Workspace');
+          toast.success('Switched to Demo Workspace');
         }}
       />
 

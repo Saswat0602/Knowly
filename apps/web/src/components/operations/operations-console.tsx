@@ -1,7 +1,10 @@
 'use client';
 
 import * as React from 'react';
-import { Activity, CheckCircle2, KeyRound, ScrollText, ShieldAlert } from 'lucide-react';
+import { Alert } from 'oryn-ui/alert';
+import { toast } from 'oryn-ui/sonner';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from 'oryn-ui/tabs';
+import { Activity, KeyRound, ScrollText, ShieldAlert } from 'lucide-react';
 import { useOperations } from '@/hooks/use-operations';
 import { AppShell } from '@/components/layout/app-shell';
 import { VaultSettingsTab } from './vault-settings-tab';
@@ -17,7 +20,6 @@ type OperationsTab = 'vault' | 'queues' | 'audit';
 export function OperationsConsole() {
   const [tab, setTab] = React.useState<OperationsTab>('vault');
   const [actionFilter, setActionFilter] = React.useState('');
-  const [toastMessage, setToastMessage] = React.useState<string | null>(null);
 
   const {
     isForbidden,
@@ -38,97 +40,88 @@ export function OperationsConsole() {
   } = useOperations();
 
   const showToast = React.useCallback((message: string) => {
-    setToastMessage(message);
-    setTimeout(() => setToastMessage(null), 3000);
+    toast.success(message);
   }, []);
 
   return (
-    <>
-      <AppShell
-        title="Operations"
-        subtitle="Encrypted workspace key vault, monthly spend caps, BullMQ queues, and audit logs"
-        onWorkspaceChanged={() => void reloadAll(actionFilter)}
-      >
-        <div className="max-w-5xl mx-auto w-full p-5 sm:p-8 space-y-6">
-          {isForbidden ? (
-            <div className="rounded-2xl bg-[#10131C] p-6 flex items-start gap-3 text-sm text-zinc-300">
-              <ShieldAlert className="h-5 w-5 text-amber-400 shrink-0 mt-0.5" />
-              <div>
-                <div className="font-semibold text-white">Admin Access Required</div>
-                <p className="text-xs text-zinc-400 mt-1">
-                  Key Vault, Queue Monitor, and Audit Logs are restricted to workspace{' '}
-                  <span className="font-mono text-zinc-200">OWNER</span> and{' '}
-                  <span className="font-mono text-zinc-200">ADMIN</span> roles.
-                </p>
-              </div>
-            </div>
-          ) : (
-            <>
-              <div className="flex flex-wrap items-center gap-1.5 bg-white/[0.03] p-1 rounded-xl w-fit">
-                {[
-                  { id: 'vault' as const, label: 'Key Vault & Budget', icon: KeyRound },
-                  { id: 'queues' as const, label: 'Queue Monitor', icon: Activity },
-                  { id: 'audit' as const, label: `Audit Logs (${auditTotal})`, icon: ScrollText },
-                ].map((item) => {
-                  const Icon = item.icon;
-                  const active = tab === item.id;
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      onClick={() => setTab(item.id)}
-                      className={`h-9 inline-flex items-center gap-2 px-3.5 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
-                        active ? 'bg-white/[0.1] text-white' : 'text-zinc-400 hover:text-zinc-200'
-                      }`}
-                    >
-                      <Icon className="h-3.5 w-3.5" />
-                      <span>{item.label}</span>
-                    </button>
-                  );
-                })}
-              </div>
+    <AppShell
+      title="Operations"
+      subtitle="Encrypted workspace key vault, monthly spend caps, BullMQ queues, and audit logs"
+      onWorkspaceChanged={() => void reloadAll(actionFilter)}
+    >
+      <div className="max-w-5xl mx-auto w-full p-5 sm:p-8 space-y-6">
+        {isForbidden ? (
+          <Alert
+            variant="warning"
+            title="Admin Access Required"
+            icon={<ShieldAlert className="h-5 w-5 text-amber-400 shrink-0" />}
+            className="rounded-2xl bg-[#10131C] border-amber-500/20 p-6 text-zinc-300"
+          >
+            <p className="text-xs text-zinc-400 mt-1">
+              Key Vault, Queue Monitor, and Audit Logs are restricted to workspace{' '}
+              <span className="font-mono text-zinc-200">OWNER</span> and{' '}
+              <span className="font-mono text-zinc-200">ADMIN</span> roles.
+            </p>
+          </Alert>
+        ) : (
+          <Tabs value={tab} onValueChange={(v) => setTab(v as OperationsTab)}>
+            <TabsList className="h-auto flex-wrap gap-1.5 bg-white/[0.03] p-1 rounded-xl w-fit">
+              <TabsTrigger
+                value="vault"
+                className="h-9 gap-2 px-3.5 rounded-lg text-xs font-medium data-[state=active]:bg-white/[0.1] data-[state=active]:text-white"
+              >
+                <KeyRound className="h-3.5 w-3.5" />
+                <span>Key Vault &amp; Budget</span>
+              </TabsTrigger>
+              <TabsTrigger
+                value="queues"
+                className="h-9 gap-2 px-3.5 rounded-lg text-xs font-medium data-[state=active]:bg-white/[0.1] data-[state=active]:text-white"
+              >
+                <Activity className="h-3.5 w-3.5" />
+                <span>Queue Monitor</span>
+              </TabsTrigger>
+              <TabsTrigger
+                value="audit"
+                className="h-9 gap-2 px-3.5 rounded-lg text-xs font-medium data-[state=active]:bg-white/[0.1] data-[state=active]:text-white"
+              >
+                <ScrollText className="h-3.5 w-3.5" />
+                <span>Audit Logs ({auditTotal})</span>
+              </TabsTrigger>
+            </TabsList>
 
-              {tab === 'vault' && (
-                <VaultSettingsTab
-                  vaultConfig={vaultConfig}
-                  isSaving={isSavingVault}
-                  onSave={saveVault}
-                  onClear={clearVault}
-                  onToast={showToast}
-                />
-              )}
+            <TabsContent value="vault" className="mt-6">
+              <VaultSettingsTab
+                vaultConfig={vaultConfig}
+                isSaving={isSavingVault}
+                onSave={saveVault}
+                onClear={clearVault}
+                onToast={showToast}
+              />
+            </TabsContent>
 
-              {tab === 'queues' && (
-                <QueueMonitorTab
-                  queues={queues}
-                  isLoading={isLoadingQueues}
-                  isRetrying={isRetryingQueues}
-                  onRefresh={() => void loadQueues()}
-                  onRetryFailed={retryFailed}
-                  onToast={showToast}
-                />
-              )}
+            <TabsContent value="queues" className="mt-6">
+              <QueueMonitorTab
+                queues={queues}
+                isLoading={isLoadingQueues}
+                isRetrying={isRetryingQueues}
+                onRefresh={() => void loadQueues()}
+                onRetryFailed={retryFailed}
+                onToast={showToast}
+              />
+            </TabsContent>
 
-              {tab === 'audit' && (
-                <AuditLogsTab
-                  logs={auditLogs}
-                  isLoading={isLoadingAudit}
-                  actionFilter={actionFilter}
-                  onChangeFilter={setActionFilter}
-                  onApplyFilter={() => void loadAuditLogs(actionFilter)}
-                />
-              )}
-            </>
-          )}
-        </div>
-      </AppShell>
-
-      {toastMessage && (
-        <div className="fixed bottom-6 right-6 z-50 flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#151823] text-xs text-white shadow-2xl ring-1 ring-white/[0.1]">
-          <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0" />
-          <span>{toastMessage}</span>
-        </div>
-      )}
-    </>
+            <TabsContent value="audit" className="mt-6">
+              <AuditLogsTab
+                logs={auditLogs}
+                isLoading={isLoadingAudit}
+                actionFilter={actionFilter}
+                onChangeFilter={setActionFilter}
+                onApplyFilter={() => void loadAuditLogs(actionFilter)}
+              />
+            </TabsContent>
+          </Tabs>
+        )}
+      </div>
+    </AppShell>
   );
 }

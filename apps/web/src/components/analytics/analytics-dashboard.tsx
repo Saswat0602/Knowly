@@ -2,6 +2,19 @@
 
 import * as React from 'react';
 import type { KnowledgeBaseDTO, UsageSummaryDTO, UsageTimeseriesDTO } from '@knowly/shared';
+import { Card } from 'oryn-ui/card';
+import { BarChart } from 'oryn-ui/chart';
+import { EmptyState } from 'oryn-ui/empty-state';
+import { ProgressIndicator, ProgressTrack } from 'oryn-ui/progress';
+import { StatCard } from 'oryn-ui/stat-card';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from 'oryn-ui/table';
 import {
   Select,
   SelectContent,
@@ -50,11 +63,6 @@ export function AnalyticsDashboard({
       : initialKbs.find((k) => k.id === selectedKbId)?.name ?? 'All Knowledge Bases';
   const windowLabel = WINDOW_LABELS[windowDays] ?? `Last ${windowDays}d`;
 
-  const maxDailyTokens = Math.max(
-    1,
-    ...(timeseries?.daily.map((d) => d.totalTokens) ?? [1]),
-  );
-
   const pct = timeseries?.percentiles;
   const stageRows = [
     { label: 'Query Rewrite', pair: pct?.queryRewrite ?? { p50Ms: 0, p95Ms: 0 } },
@@ -63,6 +71,10 @@ export function AnalyticsDashboard({
     { label: 'End-to-End Turn', pair: pct?.totalLatency ?? { p50Ms: 0, p95Ms: 0 } },
   ];
   const maxLatencyMs = Math.max(1, ...stageRows.map((r) => r.pair.p95Ms));
+  const dailyChartData = (timeseries?.daily ?? []).map((bucket) => ({
+    date: bucket.date.slice(5),
+    Tokens: bucket.totalTokens,
+  }));
 
   const headerRight = (
     <>
@@ -117,56 +129,55 @@ export function AnalyticsDashboard({
         <div
           className={`grid grid-cols-2 lg:grid-cols-4 gap-4 ${isLoading ? 'opacity-60' : ''}`}
         >
-          <div className="p-5 rounded-2xl bg-[#10131C] space-y-1.5">
-            <div className="flex items-center justify-between text-xs text-zinc-400">
-              <span>Assistant Turns</span>
-              <MessageSquare className="h-4 w-4 text-zinc-500" />
-            </div>
-            <div className="text-2xl font-semibold font-mono text-white">
-              {(summary?.totalMessages ?? 0).toLocaleString('en-US')}
-            </div>
-          </div>
+          <StatCard
+            title="Assistant Turns"
+            value={
+              <span className="font-mono">
+                {(summary?.totalMessages ?? 0).toLocaleString('en-US')}
+              </span>
+            }
+            icon={<MessageSquare className="h-4 w-4 text-zinc-400" />}
+            className="rounded-2xl border-white/[0.06] bg-[#10131C]"
+          />
 
-          <div className="p-5 rounded-2xl bg-[#10131C] space-y-1.5">
-            <div className="flex items-center justify-between text-xs text-zinc-400">
-              <span>Total Tokens</span>
-              <Cpu className="h-4 w-4 text-zinc-500" />
-            </div>
-            <div className="text-2xl font-semibold font-mono text-white">
-              {(summary?.totalTokens ?? 0).toLocaleString('en-US')}
-            </div>
-            <div className="text-xs font-mono text-zinc-500">
-              {(summary?.promptTokens ?? 0).toLocaleString('en-US')} in ·{' '}
-              {(summary?.completionTokens ?? 0).toLocaleString('en-US')} out
-            </div>
-          </div>
+          <StatCard
+            title="Total Tokens"
+            value={
+              <span className="font-mono">
+                {(summary?.totalTokens ?? 0).toLocaleString('en-US')}
+              </span>
+            }
+            description={`${(summary?.promptTokens ?? 0).toLocaleString('en-US')} in · ${(summary?.completionTokens ?? 0).toLocaleString('en-US')} out`}
+            icon={<Cpu className="h-4 w-4 text-zinc-400" />}
+            className="rounded-2xl border-white/[0.06] bg-[#10131C]"
+          />
 
-          <div className="p-5 rounded-2xl bg-[#10131C] space-y-1.5">
-            <div className="flex items-center justify-between text-xs text-zinc-400">
-              <span>Estimated Spend</span>
-              <Coins className="h-4 w-4 text-amber-400/80" />
-            </div>
-            <div className="text-2xl font-semibold font-mono text-white">
-              ${(summary?.estimatedCostUsd ?? 0).toFixed(4)}
-            </div>
-          </div>
+          <StatCard
+            title="Estimated Spend"
+            value={
+              <span className="font-mono">
+                ${(summary?.estimatedCostUsd ?? 0).toFixed(4)}
+              </span>
+            }
+            icon={<Coins className="h-4 w-4 text-amber-400/80" />}
+            className="rounded-2xl border-white/[0.06] bg-[#10131C]"
+          />
 
-          <div className="p-5 rounded-2xl bg-[#10131C] space-y-1.5">
-            <div className="flex items-center justify-between text-xs text-zinc-400">
-              <span>Avg Groundedness</span>
-              <Gauge className="h-4 w-4 text-emerald-400" />
-            </div>
-            <div className="text-2xl font-semibold font-mono text-white">
-              {Math.round((summary?.avgGroundednessScore ?? 0) * 100)}%
-            </div>
-            <div className="text-xs font-mono text-zinc-500">
-              Avg latency {summary?.avgLatencyMs ?? 0}ms
-            </div>
-          </div>
+          <StatCard
+            title="Avg Groundedness"
+            value={
+              <span className="font-mono">
+                {Math.round((summary?.avgGroundednessScore ?? 0) * 100)}%
+              </span>
+            }
+            description={`Avg latency ${summary?.avgLatencyMs ?? 0}ms`}
+            icon={<Gauge className="h-4 w-4 text-emerald-400" />}
+            className="rounded-2xl border-white/[0.06] bg-[#10131C]"
+          />
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-          <div className="lg:col-span-7 p-5 rounded-2xl bg-[#10131C] space-y-4">
+          <Card className="lg:col-span-7 p-5 rounded-2xl border-white/[0.06] bg-[#10131C] space-y-4 shadow-none">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2 text-xs font-semibold text-white">
                 <Activity className="h-4 w-4 text-emerald-400" />
@@ -178,39 +189,33 @@ export function AnalyticsDashboard({
             </div>
 
             {!timeseries || timeseries.daily.length === 0 ? (
-              <div className="h-44 flex items-center justify-center text-xs text-zinc-500">
-                No recorded assistant messages in this window yet.
-              </div>
+              <EmptyState
+                icon={Activity}
+                title="No daily volume"
+                description="No recorded assistant messages in this window yet."
+                className="h-44 p-4"
+              />
             ) : (
-              <div className="h-44 flex items-end gap-2 pt-4">
-                {timeseries.daily.map((bucket) => {
-                  const heightPct = Math.max(
-                    8,
-                    Math.round((bucket.totalTokens / maxDailyTokens) * 100),
-                  );
-                  return (
-                    <div
-                      key={bucket.date}
-                      className="flex-1 flex flex-col items-center gap-1.5 min-w-[20px] h-full justify-end group"
-                      title={`${bucket.date}: ${bucket.totalTokens.toLocaleString('en-US')} tokens ($${bucket.estimatedCostUsd.toFixed(4)}) across ${bucket.messages} turns`}
-                    >
-                      <div className="w-full max-w-[36px] flex-1 flex items-end">
-                        <div
-                          className="w-full rounded-t bg-emerald-500/75 group-hover:bg-emerald-400 transition-colors"
-                          style={{ height: `${heightPct}%` }}
-                        />
-                      </div>
-                      <span className="text-[11px] font-mono text-zinc-500 truncate max-w-full">
-                        {bucket.date.slice(5)}
-                      </span>
-                    </div>
-                  );
-                })}
+              <div className="space-y-1.5">
+                <BarChart
+                  data={dailyChartData}
+                  index="date"
+                  categories={['Tokens']}
+                  colors={['#10b981']}
+                  showXAxis={timeseries.daily.length <= 14}
+                  aria-label="Daily token volume"
+                />
+                {timeseries.daily.length > 14 && (
+                  <div className="flex justify-between text-[11px] font-mono text-zinc-500 px-1">
+                    <span>{timeseries.daily[0]?.date}</span>
+                    <span>{timeseries.daily[timeseries.daily.length - 1]?.date}</span>
+                  </div>
+                )}
               </div>
             )}
-          </div>
+          </Card>
 
-          <div className="lg:col-span-5 p-5 rounded-2xl bg-[#10131C] space-y-4">
+          <Card className="lg:col-span-5 p-5 rounded-2xl border-white/[0.06] bg-[#10131C] space-y-4 shadow-none">
             <div className="text-xs font-semibold text-white">
               Pipeline Stage Latencies (p50 / p95)
             </div>
@@ -226,54 +231,75 @@ export function AnalyticsDashboard({
                         p50 {row.pair.p50Ms}ms · p95 {row.pair.p95Ms}ms
                       </span>
                     </div>
-                    <div className="h-2 rounded-full bg-[#090A0F] overflow-hidden relative">
-                      <div
+                    <ProgressTrack className="h-2 bg-[#090A0F]">
+                      <ProgressIndicator
+                        value={p95Width}
                         className="absolute inset-y-0 left-0 bg-emerald-500/35 rounded-full"
-                        style={{ width: `${p95Width}%` }}
                       />
-                      <div
+                      <ProgressIndicator
+                        value={p50Width}
                         className="absolute inset-y-0 left-0 bg-emerald-400 rounded-full"
-                        style={{ width: `${p50Width}%` }}
                       />
-                    </div>
+                    </ProgressTrack>
                   </div>
                 );
               })}
             </div>
-          </div>
+          </Card>
         </div>
 
-        <div className="p-5 rounded-2xl bg-[#10131C] space-y-3">
+        <Card className="p-5 rounded-2xl border-white/[0.06] bg-[#10131C] space-y-3 shadow-none">
           <div className="text-xs font-semibold text-white">Model Breakdown</div>
           {!timeseries || timeseries.byModel.length === 0 ? (
-            <p className="text-xs text-zinc-500 py-4">No model telemetry recorded yet.</p>
+            <EmptyState
+              icon={Cpu}
+              title="No model telemetry"
+              description="No model telemetry recorded yet."
+              className="py-8"
+            />
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead>
-                  <tr className="border-b border-white/[0.06] text-zinc-400">
-                    <th className="py-2.5 pr-4 font-medium">Model</th>
-                    <th className="py-2.5 pr-4 font-medium">Messages</th>
-                    <th className="py-2.5 pr-4 font-medium">Tokens</th>
-                    <th className="py-2.5 pr-4 font-medium">Avg Latency</th>
-                    <th className="py-2.5 font-medium">Est. Spend</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-white/[0.04] font-mono">
-                  {timeseries.byModel.map((m) => (
-                    <tr key={m.modelUsed} className="text-zinc-200">
-                      <td className="py-3 pr-4 font-sans font-medium">{m.modelUsed}</td>
-                      <td className="py-3 pr-4">{m.messages.toLocaleString('en-US')}</td>
-                      <td className="py-3 pr-4">{m.totalTokens.toLocaleString('en-US')}</td>
-                      <td className="py-3 pr-4">{m.avgLatencyMs}ms</td>
-                      <td className="py-3">${m.estimatedCostUsd.toFixed(4)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <Table className="border-white/[0.06]">
+              <TableHeader className="bg-transparent border-white/[0.06]">
+                <TableRow className="border-white/[0.06] hover:bg-transparent">
+                  <TableHead className="h-9 px-0 pr-4 normal-case tracking-normal font-medium text-zinc-400">
+                    Model
+                  </TableHead>
+                  <TableHead className="h-9 px-0 pr-4 normal-case tracking-normal font-medium text-zinc-400">
+                    Messages
+                  </TableHead>
+                  <TableHead className="h-9 px-0 pr-4 normal-case tracking-normal font-medium text-zinc-400">
+                    Tokens
+                  </TableHead>
+                  <TableHead className="h-9 px-0 pr-4 normal-case tracking-normal font-medium text-zinc-400">
+                    Avg Latency
+                  </TableHead>
+                  <TableHead className="h-9 px-0 normal-case tracking-normal font-medium text-zinc-400">
+                    Est. Spend
+                  </TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody className="divide-white/[0.04] font-mono">
+                {timeseries.byModel.map((m) => (
+                  <TableRow key={m.modelUsed} className="border-white/[0.04] text-zinc-200">
+                    <TableCell className="py-3 px-0 pr-4 font-sans text-xs font-medium">
+                      {m.modelUsed}
+                    </TableCell>
+                    <TableCell className="py-3 px-0 pr-4 text-xs">
+                      {m.messages.toLocaleString('en-US')}
+                    </TableCell>
+                    <TableCell className="py-3 px-0 pr-4 text-xs">
+                      {m.totalTokens.toLocaleString('en-US')}
+                    </TableCell>
+                    <TableCell className="py-3 px-0 pr-4 text-xs">{m.avgLatencyMs}ms</TableCell>
+                    <TableCell className="py-3 px-0 text-xs">
+                      ${m.estimatedCostUsd.toFixed(4)}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
           )}
-        </div>
+        </Card>
       </div>
     </AppShell>
   );

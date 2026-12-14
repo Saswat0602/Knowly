@@ -2,6 +2,10 @@
 
 import * as React from 'react';
 import type { EvaluationRunDTO } from '@knowly/shared';
+import { Badge } from 'oryn-ui/badge';
+import { Card } from 'oryn-ui/card';
+import { EmptyState } from 'oryn-ui/empty-state';
+import { StatCard } from 'oryn-ui/stat-card';
 import {
   Select,
   SelectContent,
@@ -9,7 +13,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from 'oryn-ui/select';
-import { CheckCircle2, XCircle } from 'lucide-react';
+import { CheckCircle2, FlaskConical, XCircle } from 'lucide-react';
 
 function formatPct(value: number): string {
   return `${Math.round(value * 100)}%`;
@@ -106,30 +110,35 @@ export function EvaluationResults({
           {runs.map((r) => {
             const isActive = activeRun?.id === r.id;
             return (
-              <button
+              <Card
                 key={r.id}
-                type="button"
+                clickable
                 onClick={() => onSelectRun(r.id)}
-                className={`px-3.5 py-2.5 rounded-xl text-left shrink-0 transition-colors cursor-pointer ${
+                className={`px-3.5 py-2.5 rounded-xl text-left shrink-0 shadow-none ${
                   isActive
-                    ? 'bg-white/[0.1] text-white'
-                    : 'bg-[#10131C] text-zinc-400 hover:text-zinc-200 hover:bg-white/[0.04]'
+                    ? 'bg-white/[0.1] border-white/[0.15] text-white'
+                    : 'bg-[#10131C] border-white/[0.06] text-zinc-400 hover:text-zinc-200 hover:bg-white/[0.04]'
                 }`}
               >
                 <div className="text-xs font-medium truncate max-w-[160px]">{r.name}</div>
                 <div className="text-[11px] font-mono text-zinc-500 mt-0.5">
                   {r.passed}/{r.totalCases} pass · {r.executionMode}
                 </div>
-              </button>
+              </Card>
             );
           })}
         </div>
       )}
 
       {!activeRun ? (
-        <div className="py-16 text-center text-xs text-zinc-500 rounded-2xl bg-[#10131C]">
-          No evaluation runs recorded yet. Run your first benchmark suite on the left.
-        </div>
+        <Card className="rounded-2xl border-white/[0.06] bg-[#10131C] shadow-none">
+          <EmptyState
+            icon={FlaskConical}
+            title="No evaluation runs yet"
+            description="No evaluation runs recorded yet. Run your first benchmark suite on the left."
+            className="py-16"
+          />
+        </Card>
       ) : (
         <div className="space-y-5">
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3.5">
@@ -138,11 +147,13 @@ export function EvaluationResults({
                 label: 'Context Recall',
                 value: formatPct(activeRun.avgContextRecall),
                 delta: formatDelta(activeRun.avgContextRecall, baselineRun?.avgContextRecall),
+                isMs: false,
               },
               {
                 label: 'Citation Accuracy',
                 value: formatPct(activeRun.avgCitationAccuracy),
                 delta: formatDelta(activeRun.avgCitationAccuracy, baselineRun?.avgCitationAccuracy),
+                isMs: false,
               },
               {
                 label: 'Groundedness',
@@ -151,28 +162,42 @@ export function EvaluationResults({
                   activeRun.avgGroundednessScore,
                   baselineRun?.avgGroundednessScore,
                 ),
+                isMs: false,
               },
               {
                 label: 'Avg Latency',
                 value: `${Math.round(activeRun.avgLatencyMs)}ms`,
                 delta: formatDelta(activeRun.avgLatencyMs, baselineRun?.avgLatencyMs, true),
+                isMs: true,
               },
-            ].map((metric) => (
-              <div key={metric.label} className="p-4 rounded-2xl bg-[#10131C]">
-                <div className="text-xs text-zinc-400">{metric.label}</div>
-                <div className="mt-1.5 flex items-baseline gap-2">
-                  <span className="text-xl font-semibold font-mono text-white">
-                    {metric.value}
-                  </span>
-                  {metric.delta && (
-                    <span className="text-xs font-mono text-emerald-400">{metric.delta}</span>
-                  )}
-                </div>
-              </div>
-            ))}
+            ].map((metric) => {
+              const direction = !metric.delta
+                ? undefined
+                : metric.delta.startsWith('+')
+                  ? metric.isMs
+                    ? 'down'
+                    : 'up'
+                  : metric.isMs
+                    ? 'up'
+                    : 'down';
+              return (
+                <StatCard
+                  key={metric.label}
+                  title={metric.label}
+                  value={<span className="font-mono text-xl">{metric.value}</span>}
+                  trend={
+                    metric.delta
+                      ? { value: metric.delta, direction }
+                      : undefined
+                  }
+                  size="sm"
+                  className="rounded-2xl border-white/[0.06] bg-[#10131C]"
+                />
+              );
+            })}
           </div>
 
-          <div className="rounded-2xl bg-[#10131C] overflow-hidden">
+          <Card className="rounded-2xl border-white/[0.06] bg-[#10131C] overflow-hidden shadow-none">
             <div className="px-5 py-3.5 border-b border-white/[0.05] flex flex-wrap items-center justify-between gap-2 text-xs text-zinc-400">
               <span className="font-medium text-zinc-200">
                 Per-Case Results ({activeRun.passed} passed / {activeRun.failed} failed)
@@ -188,15 +213,15 @@ export function EvaluationResults({
                   <div className="flex items-start justify-between gap-3">
                     <div className="text-xs font-medium text-white">{tc.query}</div>
                     {tc.passed ? (
-                      <span className="inline-flex items-center gap-1 text-xs text-emerald-400 font-mono shrink-0">
-                        <CheckCircle2 className="h-3.5 w-3.5" />
+                      <Badge variant="success" size="sm" className="gap-1 font-mono text-[11px] shrink-0">
+                        <CheckCircle2 className="h-3 w-3" />
                         PASS
-                      </span>
+                      </Badge>
                     ) : (
-                      <span className="inline-flex items-center gap-1 text-xs text-rose-400 font-mono shrink-0">
-                        <XCircle className="h-3.5 w-3.5" />
+                      <Badge variant="destructive" size="sm" className="gap-1 font-mono text-[11px] shrink-0">
+                        <XCircle className="h-3 w-3" />
                         FAIL
-                      </span>
+                      </Badge>
                     )}
                   </div>
                   <p className="text-xs text-zinc-400 line-clamp-3 leading-relaxed">
@@ -211,7 +236,7 @@ export function EvaluationResults({
                 </div>
               ))}
             </div>
-          </div>
+          </Card>
         </div>
       )}
     </section>

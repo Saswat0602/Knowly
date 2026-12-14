@@ -2,7 +2,8 @@
 
 import * as React from 'react';
 import type { KnowledgeBaseDTO } from '@knowly/shared';
-import { Button } from '@knowly/ui';
+import { Button } from 'oryn-ui/button';
+import { Card } from 'oryn-ui/card';
 import { Check, Copy, ExternalLink } from 'lucide-react';
 
 interface KbWidgetPanelProps {
@@ -38,7 +39,7 @@ export function KbWidgetPanel({
   };
 
   return (
-    <div className="rounded-2xl bg-[#10131C] p-6 space-y-5 max-w-2xl">
+    <Card className="rounded-2xl border-white/[0.06] bg-[#10131C] p-6 space-y-5 max-w-2xl shadow-none">
       <div className="space-y-1">
         <h2 className="text-sm font-semibold text-white">
           Public Chat Widget &amp; Embed Link
@@ -71,7 +72,7 @@ export function KbWidgetPanel({
               </code>
               <Button
                 type="button"
-                size="md"
+                size="default"
                 variant="secondary"
                 className="h-9 shrink-0"
                 onClick={() => copyText('url', widgetUrl)}
@@ -94,7 +95,7 @@ export function KbWidgetPanel({
             <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
               <Button
                 type="button"
-                size="md"
+                size="default"
                 variant="secondary"
                 className="h-9"
                 onClick={() => copyText('iframe', iframeCode)}
@@ -110,7 +111,7 @@ export function KbWidgetPanel({
               <div className="flex items-center gap-2">
                 <Button
                   type="button"
-                  size="md"
+                  size="default"
                   variant="ghost"
                   className="h-9"
                   disabled={isMutating}
@@ -128,8 +129,8 @@ export function KbWidgetPanel({
                 </Button>
                 <Button
                   type="button"
-                  size="md"
-                  variant="danger"
+                  size="default"
+                  variant="destructive"
                   className="h-9"
                   disabled={isMutating}
                   onClick={async () => {
@@ -152,10 +153,10 @@ export function KbWidgetPanel({
         <div className="pt-2">
           <Button
             type="button"
-            size="md"
-            variant="primary"
+            size="default"
+            variant="default"
             className="h-10 px-5"
-            disabled={isMutating}
+            loading={isMutating}
             onClick={async () => {
               setIsMutating(true);
               try {
@@ -170,7 +171,7 @@ export function KbWidgetPanel({
           </Button>
         </div>
       )}
-    </div>
+    </Card>
   );
 }
 

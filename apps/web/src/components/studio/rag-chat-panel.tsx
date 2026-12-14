@@ -7,7 +7,10 @@ import {
   RagExecutionMode,
   UserLLMConfigDTO,
 } from '@knowly/shared';
-import { Button } from '@knowly/ui';
+import { Button } from 'oryn-ui/button';
+import { Badge } from 'oryn-ui/badge';
+import { Card } from 'oryn-ui/card';
+import { Textarea } from 'oryn-ui/textarea';
 import {
   Select,
   SelectContent,
@@ -110,17 +113,18 @@ export function RagChatPanel({
         <div className="max-w-3xl mx-auto w-full space-y-6">
           {scopedDocCount > 0 && (
             <div className="flex items-center justify-center">
-              <button
-                type="button"
+              <Badge
+                variant="success"
+                size="sm"
                 onClick={onClearDocScope}
-                className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-emerald-500/12 text-xs text-emerald-300 hover:bg-emerald-500/20 transition-colors cursor-pointer"
+                className="gap-2 px-3 py-1.5 text-xs bg-emerald-500/12 text-emerald-300 border-emerald-500/20 hover:bg-emerald-500/20"
                 title="Click to search all documents in this Knowledge Base"
               >
                 <span>
                   Scoped to {scopedDocCount} {scopedDocCount === 1 ? 'document' : 'documents'}
                 </span>
                 <X className="h-3.5 w-3.5" />
-              </button>
+              </Badge>
             </div>
           )}
 
@@ -151,15 +155,15 @@ export function RagChatPanel({
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   {(executionMode === 'agent' ? AGENT_QUICK_PROMPTS : QUICK_PROMPTS).map(
                     (prompt, idx) => (
-                      <button
+                      <Card
                         key={idx}
-                        type="button"
+                        clickable
                         onClick={() => void handleSubmit(prompt)}
-                        className="flex items-center justify-between gap-3 p-4 rounded-xl bg-[#11141D] hover:bg-[#171B26] text-left text-xs sm:text-[13px] text-zinc-200 hover:text-white leading-relaxed transition-colors cursor-pointer group"
+                        className="flex items-center justify-between gap-3 p-4 rounded-xl border-white/[0.06] bg-[#11141D] hover:bg-[#171B26] text-left text-xs sm:text-[13px] text-zinc-200 hover:text-white leading-relaxed transition-colors group"
                       >
                         <span>{prompt}</span>
                         <ArrowRight className="h-4 w-4 text-zinc-500 group-hover:text-emerald-400 shrink-0 transition-transform group-hover:translate-x-0.5" />
-                      </button>
+                      </Card>
                     ),
                   )}
                 </div>
@@ -233,18 +237,22 @@ export function RagChatPanel({
                             <div className="pt-3 mt-2 border-t border-white/[0.05] flex flex-wrap items-center gap-2 text-xs">
                               <span className="text-[11px] text-zinc-500">Sources:</span>
                               {msg.citations.map((c) => (
-                                <button
+                                <Button
                                   key={c.citationId}
                                   type="button"
+                                  variant={
+                                    activeCitation?.citationId === c.citationId ? 'default' : 'ghost'
+                                  }
+                                  size="sm"
                                   onClick={() => onSelectCitation(c)}
-                                  className={`px-2.5 py-1 rounded-md text-[11px] font-mono transition-colors cursor-pointer ${
+                                  className={`h-7 px-2.5 rounded-md text-[11px] font-mono ${
                                     activeCitation?.citationId === c.citationId
                                       ? 'bg-white text-zinc-950 font-semibold'
                                       : 'bg-white/[0.06] hover:bg-white/[0.11] text-zinc-300'
                                   }`}
                                 >
                                   [{c.citationId}] {c.documentTitle}
-                                </button>
+                                </Button>
                               ))}
                             </div>
                           )}
@@ -252,20 +260,32 @@ export function RagChatPanel({
                           {msg.latencyMs !== undefined && (
                             <div className="flex flex-wrap items-center gap-2 pt-1 text-[11px] text-zinc-500 font-mono">
                               {recordedModel && (
-                                <span className="px-2 py-0.5 rounded-md bg-white/[0.05] text-zinc-300">
+                                <Badge
+                                  variant="secondary"
+                                  size="sm"
+                                  className="px-2 py-0.5 rounded-md text-[11px] bg-white/[0.05] text-zinc-300"
+                                >
                                   {recordedModel}
-                                </span>
+                                </Badge>
                               )}
                               {(msg.executionMode === 'agent' ||
                                 (msg.agentSteps && msg.agentSteps.length > 0)) && (
-                                <span className="px-2 py-0.5 rounded-md bg-emerald-500/12 text-emerald-300">
+                                <Badge
+                                  variant="success"
+                                  size="sm"
+                                  className="px-2 py-0.5 rounded-md text-[11px] border-0 bg-emerald-500/12 text-emerald-300"
+                                >
                                   Agentic
-                                </span>
+                                </Badge>
                               )}
                               {msg.cacheHit && (
-                                <span className="px-2 py-0.5 rounded-md bg-sky-500/12 text-sky-300">
+                                <Badge
+                                  variant="info"
+                                  size="sm"
+                                  className="px-2 py-0.5 rounded-md text-[11px] bg-sky-500/12 text-sky-300"
+                                >
                                   Cached ({msg.cacheHit})
-                                </span>
+                                </Badge>
                               )}
                               <span>{msg.latencyMs}ms</span>
                               {msg.stageLatencies && (
@@ -340,7 +360,7 @@ export function RagChatPanel({
       <div className="px-4 sm:px-8 pb-5 pt-2 bg-[#090A0F] shrink-0">
         <div className="max-w-3xl mx-auto w-full">
           <div className="rounded-2xl bg-[#12151E] ring-1 ring-white/[0.06] focus-within:ring-white/[0.16] transition-shadow shadow-xl">
-            <textarea
+            <Textarea
               id="studio-query-input"
               aria-label="Ask a question"
               value={inputQuery}
@@ -354,27 +374,32 @@ export function RagChatPanel({
                     : 'your documents'
               }...`}
               rows={2}
+              resize="none"
               disabled={isStreaming || !selectedKbId}
-              className="w-full bg-transparent px-4 pt-3.5 pb-2 text-sm text-zinc-100 placeholder-zinc-500 resize-none focus:outline-none leading-relaxed"
+              className="min-h-0 border-0 bg-transparent px-4 pt-3.5 pb-2 text-sm text-zinc-100 placeholder:text-zinc-500 shadow-none focus-visible:ring-0 leading-relaxed"
             />
 
             <div className="flex flex-wrap items-center justify-between gap-2 px-3 pb-3 pt-1">
               <div className="flex flex-wrap items-center gap-2 min-w-0">
-                <button
+                <Button
                   type="button"
+                  variant="ghost"
+                  size="default"
                   onClick={onOpenSettings}
-                  className="h-9 inline-flex items-center gap-2 px-3 rounded-lg bg-white/[0.05] hover:bg-white/[0.09] text-xs text-zinc-200 transition-colors cursor-pointer max-w-[220px]"
+                  className="h-9 px-3 bg-white/[0.05] hover:bg-white/[0.09] text-xs text-zinc-200 max-w-[220px]"
                   title="Switch AI Model or Provider"
                 >
                   <Sparkles className="h-3.5 w-3.5 text-emerald-400 shrink-0" />
                   <span className="font-medium truncate">{activeModel.modelLabel}</span>
                   <ChevronDown className="h-3.5 w-3.5 text-zinc-400 shrink-0" />
-                </button>
+                </Button>
 
-                <button
+                <Button
                   type="button"
+                  variant="ghost"
+                  size="default"
                   onClick={onToggleHybrid}
-                  className={`h-9 px-3 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
+                  className={`h-9 px-3 text-xs font-medium ${
                     enableHybrid
                       ? 'bg-white/[0.07] text-zinc-100'
                       : 'bg-white/[0.03] text-zinc-400 hover:text-zinc-200'
@@ -386,15 +411,17 @@ export function RagChatPanel({
                   }
                 >
                   {enableHybrid ? 'Hybrid RRF' : 'Vector Only'}
-                </button>
+                </Button>
 
                 {executionMode === 'agent' && (
-                  <button
+                  <Button
                     type="button"
+                    variant="ghost"
+                    size="default"
                     onClick={onToggleDurableAgent}
-                    className={`h-9 px-3 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
+                    className={`h-9 px-3 text-xs font-medium ${
                       durableAgent
-                        ? 'bg-emerald-500/15 text-emerald-300'
+                        ? 'bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/20'
                         : 'bg-white/[0.03] text-zinc-400 hover:text-zinc-200'
                     }`}
                     title={
@@ -404,7 +431,7 @@ export function RagChatPanel({
                     }
                   >
                     {durableAgent ? 'LangGraph HITL' : 'Stateless'}
-                  </button>
+                  </Button>
                 )}
 
                 <Select value={String(topK)} onValueChange={(v) => onChangeTopK(Number(v))}>
@@ -430,8 +457,8 @@ export function RagChatPanel({
 
               <Button
                 type="button"
-                variant="primary"
-                size="md"
+                variant="default"
+                size="default"
                 onClick={() => void handleSubmit()}
                 disabled={isStreaming || !inputQuery.trim() || !selectedKbId}
                 className="h-9 px-4 text-xs font-semibold shrink-0"

@@ -2,7 +2,11 @@
 
 import * as React from 'react';
 import type { PublicWidgetInfoDTO, RagCitationDTO } from '@knowly/shared';
-import { Button } from '@knowly/ui';
+import { Badge } from 'oryn-ui/badge';
+import { Button } from 'oryn-ui/button';
+import { Card } from 'oryn-ui/card';
+import { EmptyState } from 'oryn-ui/empty-state';
+import { Input } from 'oryn-ui/input';
 import { BookOpen, Send, Sparkles } from 'lucide-react';
 import { streamWidgetQuery } from '@/services/rag.service';
 import { KnowlyLogo } from '../studio/knowly-logo';
@@ -100,23 +104,23 @@ export function PublicWidgetChat({ shareToken, info }: PublicWidgetChatProps) {
             </p>
           </div>
         </div>
-        <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 shrink-0">
+        <Badge
+          variant="success"
+          size="sm"
+          className="text-[10px] font-mono px-2 py-0.5 bg-emerald-500/10 text-emerald-400 border-emerald-500/20 shrink-0"
+        >
           Knowly AI
-        </span>
+        </Badge>
       </header>
 
       <div className="flex-1 overflow-y-auto px-4 py-5 space-y-4">
         {messages.length === 0 ? (
-          <div className="h-full flex flex-col items-center justify-center text-center max-w-md mx-auto space-y-2.5 py-12">
-            <div className="h-10 w-10 rounded-xl bg-white/[0.05] flex items-center justify-center text-emerald-400">
-              <Sparkles className="h-5 w-5" />
-            </div>
-            <h2 className="text-sm font-semibold text-white">Ask {info.name}</h2>
-            <p className="text-xs text-zinc-400 leading-relaxed">
-              Answers are grounded strictly in {info.documentCount} indexed document(s) with inline
-              citations.
-            </p>
-          </div>
+          <EmptyState
+            icon={Sparkles}
+            title={`Ask ${info.name}`}
+            description={`Answers are grounded strictly in ${info.documentCount} indexed document(s) with inline citations.`}
+            className="h-full max-w-md mx-auto py-12"
+          />
         ) : (
           messages.map((msg) => (
             <div
@@ -148,7 +152,7 @@ export function PublicWidgetChat({ shareToken, info }: PublicWidgetChatProps) {
       </div>
 
       {activeCitation && (
-        <div className="mx-4 mb-2 p-2.5 rounded-xl bg-[#11131B] border border-white/[0.08] text-xs flex items-start justify-between gap-3">
+        <Card className="mx-4 mb-2 p-2.5 rounded-xl bg-[#11131B] border-white/[0.08] text-xs flex items-start justify-between gap-3 shadow-none">
           <div className="space-y-1 min-w-0">
             <div className="flex items-center gap-1.5 text-[11px] font-semibold text-emerald-400">
               <BookOpen className="h-3.5 w-3.5 shrink-0" />
@@ -161,14 +165,16 @@ export function PublicWidgetChat({ shareToken, info }: PublicWidgetChatProps) {
               {activeCitation.contentExcerpt}
             </p>
           </div>
-          <button
+          <Button
             type="button"
+            variant="ghost"
+            size="sm"
             onClick={() => setActiveCitation(null)}
-            className="text-[11px] text-zinc-500 hover:text-white cursor-pointer shrink-0"
+            className="h-6 px-2 text-[11px] text-zinc-500 hover:text-white shrink-0"
           >
             Close
-          </button>
-        </div>
+          </Button>
+        </Card>
       )}
 
       <form
@@ -176,17 +182,17 @@ export function PublicWidgetChat({ shareToken, info }: PublicWidgetChatProps) {
         className="p-3 border-t border-white/[0.06] bg-[#0B0C11] shrink-0"
       >
         <div className="max-w-3xl mx-auto flex items-center gap-2">
-          <input
+          <Input
             type="text"
             value={input}
             onChange={(e) => setInput(e.target.value)}
             placeholder={`Ask about ${info.name}...`}
             disabled={isStreaming}
-            className="flex-1 h-9 px-3 rounded-lg bg-[#12151E] border border-zinc-800 text-xs sm:text-sm text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-zinc-600"
+            className="flex-1 h-9 bg-[#12151E] border-zinc-800 text-xs sm:text-sm"
           />
           <Button
             type="submit"
-            variant="primary"
+            variant="default"
             size="sm"
             disabled={isStreaming || !input.trim()}
             className="h-9 px-3"

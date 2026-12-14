@@ -3,7 +3,10 @@
 import * as React from 'react';
 import Link from 'next/link';
 import type { KnowledgeBaseDTO } from '@knowly/shared';
-import { Button } from '@knowly/ui';
+import { Button, buttonVariants } from 'oryn-ui/button';
+import { cn } from 'oryn-ui/core';
+import { toast } from 'oryn-ui/sonner';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from 'oryn-ui/tabs';
 import {
   Select,
   SelectContent,
@@ -12,7 +15,6 @@ import {
   SelectValue,
 } from 'oryn-ui/select';
 import {
-  CheckCircle2,
   FileText,
   FolderPlus,
   MessageSquare,
@@ -77,7 +79,6 @@ export function KnowledgeWorkspace({
 
   const [tab, setTab] = React.useState<KnowledgeTab>('documents');
   const [createModalOpen, setCreateModalOpen] = React.useState(false);
-  const [toastMessage, setToastMessage] = React.useState<string | null>(null);
   const [confirmTarget, setConfirmTarget] = React.useState<
     | { kind: 'kb'; name: string }
     | { kind: 'doc'; id: string; title: string }
@@ -85,8 +86,7 @@ export function KnowledgeWorkspace({
   >(null);
 
   const showToast = React.useCallback((message: string) => {
-    setToastMessage(message);
-    setTimeout(() => setToastMessage(null), 3000);
+    toast.success(message);
   }, []);
 
   const headerRight = (
@@ -110,7 +110,7 @@ export function KnowledgeWorkspace({
       <Button
         type="button"
         variant="secondary"
-        size="md"
+        size="default"
         className="h-9 text-xs bg-white/[0.06] hover:bg-white/[0.1] border-0 whitespace-nowrap shrink-0"
         onClick={() => setCreateModalOpen(true)}
       >
@@ -121,7 +121,10 @@ export function KnowledgeWorkspace({
       {selectedKbId && (
         <Link
           href={`/?kbId=${encodeURIComponent(selectedKbId)}`}
-          className="h-9 inline-flex items-center gap-2 px-3.5 rounded-lg bg-white text-zinc-950 hover:bg-zinc-200 text-xs font-semibold transition-colors whitespace-nowrap shrink-0"
+          className={cn(
+            buttonVariants({ variant: 'default', size: 'default' }),
+            'h-9 gap-2 px-3.5 text-xs font-semibold whitespace-nowrap shrink-0',
+          )}
         >
           <MessageSquare className="h-3.5 w-3.5 shrink-0" />
           <span>Chat with KB</span>
@@ -140,91 +143,99 @@ export function KnowledgeWorkspace({
       >
         <div className="flex-1 flex min-w-0">
           <div className="flex-1 min-w-0 max-w-5xl mx-auto w-full p-5 sm:p-8 space-y-6">
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.06] pb-3">
-              <div className="flex flex-wrap items-center gap-1.5 bg-white/[0.03] p-1 rounded-xl">
-                {[
-                  { id: 'documents' as const, label: `Documents (${documents.length})`, icon: FileText },
-                  { id: 'settings' as const, label: 'Persona & Embeddings', icon: Sliders },
-                  { id: 'widget' as const, label: 'Public Widget', icon: Share2 },
-                ].map((item) => {
-                  const Icon = item.icon;
-                  const active = tab === item.id;
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      onClick={() => setTab(item.id)}
-                      className={`h-9 inline-flex items-center gap-2 px-3.5 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
-                        active ? 'bg-white/[0.1] text-white' : 'text-zinc-400 hover:text-zinc-200'
-                      }`}
-                    >
-                      <Icon className="h-3.5 w-3.5" />
-                      <span>{item.label}</span>
-                    </button>
-                  );
-                })}
+            <Tabs value={tab} onValueChange={(v) => setTab(v as KnowledgeTab)}>
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.06] pb-3">
+                <TabsList className="h-auto flex-wrap gap-1.5 bg-white/[0.03] p-1 rounded-xl">
+                  <TabsTrigger
+                    value="documents"
+                    className="h-9 gap-2 px-3.5 rounded-lg text-xs font-medium data-[state=active]:bg-white/[0.1] data-[state=active]:text-white"
+                  >
+                    <FileText className="h-3.5 w-3.5" />
+                    <span>Documents ({documents.length})</span>
+                  </TabsTrigger>
+                  <TabsTrigger
+                    value="settings"
+                    className="h-9 gap-2 px-3.5 rounded-lg text-xs font-medium data-[state=active]:bg-white/[0.1] data-[state=active]:text-white"
+                  >
+                    <Sliders className="h-3.5 w-3.5" />
+                    <span>Persona &amp; Embeddings</span>
+                  </TabsTrigger>
+                  <TabsTrigger
+                    value="widget"
+                    className="h-9 gap-2 px-3.5 rounded-lg text-xs font-medium data-[state=active]:bg-white/[0.1] data-[state=active]:text-white"
+                  >
+                    <Share2 className="h-3.5 w-3.5" />
+                    <span>Public Widget</span>
+                  </TabsTrigger>
+                </TabsList>
+
+                {activeKb && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="default"
+                    onClick={() => setConfirmTarget({ kind: 'kb', name: activeKb.name })}
+                    className="h-9 gap-1.5 px-3 text-xs text-zinc-400 hover:text-rose-400 hover:bg-rose-500/10"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    <span>Delete KB</span>
+                  </Button>
+                )}
               </div>
 
-              {activeKb && (
-                <button
-                  type="button"
-                  onClick={() => setConfirmTarget({ kind: 'kb', name: activeKb.name })}
-                  className="h-9 inline-flex items-center gap-1.5 px-3 rounded-lg text-xs text-zinc-400 hover:text-rose-400 hover:bg-rose-500/10 transition-colors cursor-pointer"
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                  <span>Delete KB</span>
-                </button>
-              )}
-            </div>
-
-            {tab === 'documents' && (
-              <DocumentsPanel
-                selectedKbId={selectedKbId}
-                documents={documents}
-                isLoadingDocs={isLoadingDocs}
-                selectedDocId={selectedDocId}
-                isUploading={isUploading}
-                uploadStatus={uploadStatus}
-                onUploadFile={uploadFile}
-                onRefresh={() => selectedKbId && void loadDocuments(selectedKbId)}
-                onInspectDoc={(docId) => void inspectDoc(docId)}
-                onRetryDoc={(docId) => void retryDoc(docId)}
-                onAclChange={async (docId, roles, label) => {
-                  if (await setDocAcl(docId, roles)) {
-                    showToast(`Document access set to ${label}`);
+              <TabsContent value="documents" className="mt-6">
+                <DocumentsPanel
+                  selectedKbId={selectedKbId}
+                  documents={documents}
+                  isLoadingDocs={isLoadingDocs}
+                  selectedDocId={selectedDocId}
+                  isUploading={isUploading}
+                  uploadStatus={uploadStatus}
+                  onUploadFile={uploadFile}
+                  onRefresh={() => selectedKbId && void loadDocuments(selectedKbId)}
+                  onInspectDoc={(docId) => void inspectDoc(docId)}
+                  onRetryDoc={(docId) => void retryDoc(docId)}
+                  onAclChange={async (docId, roles, label) => {
+                    if (await setDocAcl(docId, roles)) {
+                      showToast(`Document access set to ${label}`);
+                    }
+                  }}
+                  onRequestDeleteDoc={(doc) =>
+                    setConfirmTarget({ kind: 'doc', id: doc.id, title: doc.title })
                   }
-                }}
-                onRequestDeleteDoc={(doc) =>
-                  setConfirmTarget({ kind: 'doc', id: doc.id, title: doc.title })
-                }
-              />
-            )}
+                />
+              </TabsContent>
 
-            {tab === 'settings' && activeKb && (
-              <KbSettingsPanel
-                activeKb={activeKb}
-                onSave={async (payload) => {
-                  const updated = await updateKb(
-                    payload.name,
-                    payload.description,
-                    payload.systemPrompt,
-                    payload.defaultTemperature,
-                    payload.embeddingProvider,
-                    payload.embeddingModel,
-                  );
-                  if (updated) showToast('Knowledge Base settings saved');
-                }}
-              />
-            )}
+              <TabsContent value="settings" className="mt-6">
+                {activeKb && (
+                  <KbSettingsPanel
+                    activeKb={activeKb}
+                    onSave={async (payload) => {
+                      const updated = await updateKb(
+                        payload.name,
+                        payload.description,
+                        payload.systemPrompt,
+                        payload.defaultTemperature,
+                        payload.embeddingProvider,
+                        payload.embeddingModel,
+                      );
+                      if (updated) showToast('Knowledge Base settings saved');
+                    }}
+                  />
+                )}
+              </TabsContent>
 
-            {tab === 'widget' && activeKb && (
-              <KbWidgetPanel
-                activeKb={activeKb}
-                onGenerateToken={generateShareToken}
-                onRevokeToken={revokeShareToken}
-                onToast={showToast}
-              />
-            )}
+              <TabsContent value="widget" className="mt-6">
+                {activeKb && (
+                  <KbWidgetPanel
+                    activeKb={activeKb}
+                    onGenerateToken={generateShareToken}
+                    onRevokeToken={revokeShareToken}
+                    onToast={showToast}
+                  />
+                )}
+              </TabsContent>
+            </Tabs>
           </div>
 
           {selectedDocId && (
@@ -239,13 +250,6 @@ export function KnowledgeWorkspace({
           )}
         </div>
       </AppShell>
-
-      {toastMessage && (
-        <div className="fixed bottom-6 right-6 z-50 flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#151823] text-xs text-white shadow-2xl ring-1 ring-white/[0.1]">
-          <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0" />
-          <span>{toastMessage}</span>
-        </div>
-      )}
 
       <CreateKbModal
         isOpen={createModalOpen}

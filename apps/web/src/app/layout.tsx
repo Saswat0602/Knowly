@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { Sonner } from 'oryn-ui/sonner';
 import './globals.css';
 
 export const metadata: Metadata = {
@@ -13,8 +14,9 @@ export default function RootLayout({
 }) {
   return (
     <html lang="en" className="dark">
-      <body className="min-h-screen overflow-x-clip bg-[#090A0F] text-zinc-100 antialiased selection:bg-zinc-700 selection:text-white">
+      <body className="min-h-screen overflow-x-clip bg-background text-foreground antialiased selection:bg-zinc-700 selection:text-white">
         {children}
+        <Sonner position="bottom-right" />
       </body>
     </html>
   );

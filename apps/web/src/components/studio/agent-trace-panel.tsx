@@ -2,7 +2,12 @@
 
 import * as React from 'react';
 import { AgentStepDTO, AgentStepType } from '@knowly/shared';
-import { Button } from '@knowly/ui';
+import { Alert } from 'oryn-ui/alert';
+import { Badge } from 'oryn-ui/badge';
+import { Button } from 'oryn-ui/button';
+import { Card } from 'oryn-ui/card';
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from 'oryn-ui/collapsible';
+import { Spinner } from 'oryn-ui/spinner';
 import {
   Brain,
   CheckCircle2,
@@ -10,7 +15,6 @@ import {
   ChevronRight,
   Cpu,
   GitBranch,
-  Loader2,
   RefreshCw,
   SearchCheck,
   ShieldAlert,
@@ -42,7 +46,7 @@ const STEP_LABELS: Record<AgentStepType, { label: string; badgeClass: string }> 
 
 function StepIcon({ type, status }: { type: AgentStepType; status: AgentStepDTO['status'] }) {
   if (status === 'running') {
-    return <Loader2 className="h-3.5 w-3.5 text-amber-400 animate-spin shrink-0" />;
+    return <Spinner size="xs" className="h-3.5 w-3.5 text-amber-400 shrink-0" label="Running step" />;
   }
   if (status === 'failed') {
     return <XCircle className="h-3.5 w-3.5 text-rose-400 shrink-0" />;
@@ -120,30 +124,33 @@ export function AgentTracePanel({
         ? `Thought for ${durationText}`
         : 'Reasoning & Thinking';
 
-  const handleToggle = () => {
+  const handleOpenChange = (nextOpen: boolean) => {
     userToggledRef.current = true;
-    setExpanded((prev) => !prev);
+    setExpanded(nextOpen);
   };
 
   return (
-    <div className="mb-3 rounded-xl border border-zinc-800/90 bg-[#0B0D13] overflow-hidden">
-      <button
-        type="button"
-        onClick={handleToggle}
-        className="w-full flex items-center justify-between px-3.5 py-2 text-xs hover:bg-zinc-900/70 transition-colors cursor-pointer"
-        aria-expanded={expanded}
-      >
+    <Collapsible
+      open={expanded}
+      onOpenChange={handleOpenChange}
+      className="mb-3 rounded-xl border border-zinc-800/90 bg-[#0B0D13] overflow-hidden"
+    >
+      <CollapsibleTrigger className="w-full flex items-center justify-between px-3.5 py-2 text-xs hover:bg-zinc-900/70 rounded-none">
         <div className="flex items-center gap-2 min-w-0">
           {isActivelyThinking ? (
-            <Loader2 className="h-3.5 w-3.5 text-amber-400 animate-spin shrink-0" />
+            <Spinner size="xs" className="h-3.5 w-3.5 text-amber-400 shrink-0" label="Thinking" />
           ) : (
             <Brain className="h-3.5 w-3.5 text-zinc-400 shrink-0" />
           )}
           <span className="font-medium text-zinc-300 truncate">{summaryTitle}</span>
           {hasSteps && steps && (
-            <span className="px-1.5 py-0.5 rounded bg-zinc-800/90 border border-zinc-700/80 text-[10px] font-mono text-zinc-400 shrink-0">
+            <Badge
+              variant="secondary"
+              size="sm"
+              className="px-1.5 py-0.5 rounded bg-zinc-800/90 border border-zinc-700/80 text-[10px] font-mono text-zinc-400 shrink-0"
+            >
               {steps.length} {steps.length === 1 ? 'step' : 'steps'}
-            </span>
+            </Badge>
           )}
         </div>
 
@@ -155,66 +162,94 @@ export function AgentTracePanel({
             <ChevronRight className="h-3.5 w-3.5" />
           )}
         </div>
-      </button>
+      </CollapsibleTrigger>
 
-      {expanded && (
-        <div className="border-t border-zinc-800/80 px-3.5 py-3 space-y-2.5 bg-[#090B10]">
-          {hasThinking && thinkingText && (
-            <div className="rounded-lg border border-zinc-800/80 bg-zinc-900/40 p-2.5 text-xs text-zinc-300 whitespace-pre-wrap leading-relaxed font-mono">
-              {thinkingText}
-            </div>
-          )}
+      <CollapsibleContent>
+        {expanded && (
+          <div className="border-t border-zinc-800/80 px-3.5 py-3 space-y-2.5 bg-[#090B10]">
+            {hasThinking && thinkingText && (
+              <Card className="rounded-lg border-zinc-800/80 bg-zinc-900/40 p-2.5 text-xs text-zinc-300 whitespace-pre-wrap leading-relaxed font-mono shadow-none">
+                {thinkingText}
+              </Card>
+            )}
 
-          {hasSteps &&
-            steps?.map((step) => {
-              const meta = STEP_LABELS[step.type];
-              return (
-                <div
-                  key={step.id}
-                  className="flex items-start gap-2.5 text-xs bg-zinc-900/45 rounded-lg px-3 py-2 border border-zinc-800/70"
-                >
-                  <div className="mt-0.5">
-                    <StepIcon type={step.type} status={step.status} />
-                  </div>
-
-                  <div className="flex-1 min-w-0 space-y-1">
-                    <div className="flex flex-wrap items-center justify-between gap-1.5">
-                      <div className="flex items-center gap-1.5 min-w-0">
-                        <span
-                          className={`px-1.5 py-0.5 rounded border text-[10px] font-mono ${meta.badgeClass}`}
-                        >
-                          {meta.label}
-                        </span>
-                        <span className="font-medium text-zinc-200 truncate">{step.title}</span>
-                      </div>
-
-                      {step.durationMs !== undefined && (
-                        <span className="text-[10px] font-mono text-zinc-500 shrink-0">
-                          {step.durationMs}ms
-                        </span>
-                      )}
+            {hasSteps &&
+              steps?.map((step) => {
+                const meta = STEP_LABELS[step.type];
+                return (
+                  <Card
+                    key={step.id}
+                    className="flex items-start gap-2.5 text-xs bg-zinc-900/45 rounded-lg px-3 py-2 border-zinc-800/70 shadow-none"
+                  >
+                    <div className="mt-0.5">
+                      <StepIcon type={step.type} status={step.status} />
                     </div>
 
-                    {step.toolArgs && Object.keys(step.toolArgs).length > 0 && (
-                      <div className="text-[10px] font-mono text-zinc-400 truncate">
-                        args: {JSON.stringify(step.toolArgs)}
-                      </div>
-                    )}
+                    <div className="flex-1 min-w-0 space-y-1">
+                      <div className="flex flex-wrap items-center justify-between gap-1.5">
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <Badge
+                            variant="outline"
+                            size="sm"
+                            className={`px-1.5 py-0.5 rounded text-[10px] font-mono ${meta.badgeClass}`}
+                          >
+                            {meta.label}
+                          </Badge>
+                          <span className="font-medium text-zinc-200 truncate">{step.title}</span>
+                        </div>
 
-                    {(step.resultSummary || step.detail) && (
-                      <div className="text-[11px] text-zinc-400 leading-relaxed break-words">
-                        {step.resultSummary || step.detail}
+                        {step.durationMs !== undefined && (
+                          <span className="text-[10px] font-mono text-zinc-500 shrink-0">
+                            {step.durationMs}ms
+                          </span>
+                        )}
                       </div>
-                    )}
+
+                      {step.toolArgs && Object.keys(step.toolArgs).length > 0 && (
+                        <div className="text-[10px] font-mono text-zinc-400 truncate">
+                          args: {JSON.stringify(step.toolArgs)}
+                        </div>
+                      )}
+
+                      {(step.resultSummary || step.detail) && (
+                        <div className="text-[11px] text-zinc-400 leading-relaxed break-words">
+                          {step.resultSummary || step.detail}
+                        </div>
+                      )}
+                    </div>
+                  </Card>
+                );
+              })}
+
+            {pendingApproval && onResolveApproval && (
+              <Alert
+                variant="warning"
+                size="sm"
+                icon={<ShieldAlert className="h-4 w-4 text-amber-400 shrink-0" />}
+                className="rounded-lg border-amber-500/40 bg-amber-500/[0.07] p-3"
+                actions={
+                  <div className="flex items-center justify-end gap-2 w-full">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      className="text-xs h-7 text-zinc-300 hover:text-white"
+                      onClick={() => onResolveApproval(false)}
+                    >
+                      Deny
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="default"
+                      className="text-xs h-7"
+                      onClick={() => onResolveApproval(true)}
+                    >
+                      Approve &amp; Continue
+                    </Button>
                   </div>
-                </div>
-              );
-            })}
-
-          {pendingApproval && onResolveApproval && (
-            <div className="rounded-lg border border-amber-500/40 bg-amber-500/[0.07] p-3 space-y-2.5">
-              <div className="flex items-start gap-2">
-                <ShieldAlert className="h-4 w-4 text-amber-400 shrink-0 mt-0.5" />
+                }
+              >
                 <div className="min-w-0 flex-1 space-y-1">
                   <div className="text-xs font-semibold text-amber-200">
                     Confirm external tool execution: <code className="font-mono">{pendingApproval.toolName}</code>
@@ -226,31 +261,11 @@ export function AgentTracePanel({
                     {JSON.stringify(pendingApproval.toolArgs, null, 2)}
                   </pre>
                 </div>
-              </div>
-              <div className="flex items-center justify-end gap-2">
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="ghost"
-                  className="text-xs h-7 text-zinc-300 hover:text-white"
-                  onClick={() => onResolveApproval(false)}
-                >
-                  Deny
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="primary"
-                  className="text-xs h-7"
-                  onClick={() => onResolveApproval(true)}
-                >
-                  Approve &amp; Continue
-                </Button>
-              </div>
-            </div>
-          )}
-        </div>
-      )}
-    </div>
+              </Alert>
+            )}
+          </div>
+        )}
+      </CollapsibleContent>
+    </Collapsible>
   );
 }

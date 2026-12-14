@@ -2,8 +2,19 @@
 
 import * as React from 'react';
 import type { AuditLogDTO } from '@knowly/shared';
-import { Button, Input } from '@knowly/ui';
-import { RefreshCw } from 'lucide-react';
+import { Button } from 'oryn-ui/button';
+import { Card } from 'oryn-ui/card';
+import { EmptyState } from 'oryn-ui/empty-state';
+import { Input } from 'oryn-ui/input';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from 'oryn-ui/table';
+import { RefreshCw, ScrollText } from 'lucide-react';
 
 const UTC_DATETIME_FORMATTER = new Intl.DateTimeFormat('en-US', {
   month: 'short',
@@ -39,7 +50,7 @@ export function AuditLogsTab({
   onApplyFilter,
 }: AuditLogsTabProps) {
   return (
-    <div className="rounded-2xl bg-[#10131C] p-6 space-y-4">
+    <Card className="rounded-2xl border-white/[0.06] bg-[#10131C] p-6 space-y-4 shadow-none">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-sm font-semibold text-white">Immutable Audit Log</h2>
@@ -53,12 +64,13 @@ export function AuditLogsTab({
             placeholder="Filter by action (e.g. evaluation.run)"
             value={actionFilter}
             onChange={(e) => onChangeFilter(e.target.value)}
-            className="w-60 h-9 bg-[#090A0F]"
+            fullWidth={false}
+            className="w-60 h-9 bg-[#090A0F] border-white/[0.08] text-xs"
           />
           <Button
             type="button"
             variant="secondary"
-            size="md"
+            size="default"
             className="h-9 bg-white/[0.06] border-0"
             onClick={onApplyFilter}
           >
@@ -69,39 +81,55 @@ export function AuditLogsTab({
       </div>
 
       {logs.length === 0 ? (
-        <p className="text-xs text-zinc-500 py-8 text-center">
-          No audit events matched the filter.
-        </p>
+        <EmptyState
+          icon={ScrollText}
+          title="No audit events"
+          description="No audit events matched the filter."
+          className="py-8"
+        />
       ) : (
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
-            <thead>
-              <tr className="border-b border-white/[0.06] text-zinc-400">
-                <th className="py-2.5 pr-4 font-medium">Action</th>
-                <th className="py-2.5 pr-4 font-medium">Actor</th>
-                <th className="py-2.5 pr-4 font-medium">Resource</th>
-                <th className="py-2.5 font-medium">Timestamp</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-white/[0.04]">
-              {logs.map((log) => (
-                <tr key={log.id} className="text-zinc-200 hover:bg-white/[0.02]">
-                  <td className="py-3 pr-4 font-mono text-emerald-300">{log.action}</td>
-                  <td className="py-3 pr-4 font-mono text-zinc-400">{log.actorType}</td>
-                  <td className="py-3 pr-4 font-mono text-zinc-300">
-                    {log.resourceType}
-                    {log.resourceId ? ` · ${log.resourceId.slice(0, 8)}...` : ''}
-                  </td>
-                  <td className="py-3 font-mono text-zinc-500">
-                    {formatUtcTimestamp(log.createdAt)}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <Table className="border-white/[0.06]">
+          <TableHeader className="bg-transparent border-white/[0.06]">
+            <TableRow className="border-white/[0.06] hover:bg-transparent">
+              <TableHead className="h-9 px-0 pr-4 normal-case tracking-normal font-medium text-zinc-400">
+                Action
+              </TableHead>
+              <TableHead className="h-9 px-0 pr-4 normal-case tracking-normal font-medium text-zinc-400">
+                Actor
+              </TableHead>
+              <TableHead className="h-9 px-0 pr-4 normal-case tracking-normal font-medium text-zinc-400">
+                Resource
+              </TableHead>
+              <TableHead className="h-9 px-0 normal-case tracking-normal font-medium text-zinc-400">
+                Timestamp
+              </TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody className="divide-white/[0.04]">
+            {logs.map((log) => (
+              <TableRow
+                key={log.id}
+                className="border-white/[0.04] text-zinc-200 hover:bg-white/[0.02]"
+              >
+                <TableCell className="py-3 px-0 pr-4 font-mono text-xs text-emerald-300">
+                  {log.action}
+                </TableCell>
+                <TableCell className="py-3 px-0 pr-4 font-mono text-xs text-zinc-400">
+                  {log.actorType}
+                </TableCell>
+                <TableCell className="py-3 px-0 pr-4 font-mono text-xs text-zinc-300">
+                  {log.resourceType}
+                  {log.resourceId ? ` · ${log.resourceId.slice(0, 8)}...` : ''}
+                </TableCell>
+                <TableCell className="py-3 px-0 font-mono text-xs text-zinc-500">
+                  {formatUtcTimestamp(log.createdAt)}
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
       )}
-    </div>
+    </Card>
   );
 }
 

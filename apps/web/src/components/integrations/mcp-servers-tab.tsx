@@ -2,7 +2,12 @@
 
 import * as React from 'react';
 import type { McpServerConnectionDTO } from '@knowly/shared';
-import { Button, Input } from '@knowly/ui';
+import { Badge } from 'oryn-ui/badge';
+import { Button } from 'oryn-ui/button';
+import { Card } from 'oryn-ui/card';
+import { EmptyState } from 'oryn-ui/empty-state';
+import { Input } from 'oryn-ui/input';
+import { Switch } from 'oryn-ui/switch';
 import {
   Select,
   SelectContent,
@@ -10,7 +15,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from 'oryn-ui/select';
-import { RefreshCw, Trash2 } from 'lucide-react';
+import { Plug, RefreshCw, Trash2 } from 'lucide-react';
 
 interface McpServersTabProps {
   mcpList: McpServerConnectionDTO[];
@@ -51,7 +56,7 @@ export function McpServersTab({
   };
 
   return (
-    <div className="rounded-2xl bg-[#10131C] p-6 space-y-5">
+    <Card className="rounded-2xl border-white/[0.06] bg-[#10131C] p-6 space-y-5 shadow-none">
       <div>
         <h2 className="text-sm font-semibold text-white">External MCP Tool Servers</h2>
         <p className="text-xs text-zinc-400 mt-0.5">
@@ -67,6 +72,7 @@ export function McpServersTab({
             placeholder="Server name"
             value={name}
             onChange={(e) => setName(e.target.value)}
+            className="h-10 bg-[#090A0F] border-white/[0.08] text-xs"
           />
         </div>
         <div className="sm:col-span-4">
@@ -76,6 +82,7 @@ export function McpServersTab({
             placeholder="https://.../mcp"
             value={url}
             onChange={(e) => setUrl(e.target.value)}
+            className="h-10 bg-[#090A0F] border-white/[0.08] text-xs"
           />
         </div>
         <div className="sm:col-span-3">
@@ -102,8 +109,8 @@ export function McpServersTab({
         <div className="sm:col-span-2">
           <Button
             type="submit"
-            variant="primary"
-            size="md"
+            variant="default"
+            size="default"
             className="w-full h-10"
             disabled={!name.trim() || !url.trim()}
           >
@@ -114,7 +121,12 @@ export function McpServersTab({
 
       <div className="divide-y divide-white/[0.05]">
         {mcpList.length === 0 ? (
-          <p className="text-xs text-zinc-500 py-4">No external MCP servers connected yet.</p>
+          <EmptyState
+            icon={Plug}
+            title="No external MCP servers"
+            description="No external MCP servers connected yet."
+            className="py-8"
+          />
         ) : (
           mcpList.map((conn) => (
             <div
@@ -124,49 +136,55 @@ export function McpServersTab({
               <div className="min-w-0 space-y-1">
                 <div className="font-medium text-white flex items-center gap-2">
                   <span>{conn.name}</span>
-                  <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-white/[0.06] text-zinc-300">
+                  <Badge
+                    variant="secondary"
+                    size="sm"
+                    className="text-[11px] font-mono px-2 py-0.5 rounded bg-white/[0.06] text-zinc-300"
+                  >
                     {conn.lastSyncedTools.length} tools
-                  </span>
+                  </Badge>
                 </div>
                 <div className="text-[11px] font-mono text-zinc-500 truncate">{conn.url}</div>
                 {conn.lastError && <div className="text-xs text-rose-400">{conn.lastError}</div>}
               </div>
-              <div className="flex items-center gap-2 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => void onToggle(conn.id, !conn.enabled)}
-                  className={`h-9 px-3 rounded-lg text-xs font-medium cursor-pointer transition-colors ${
-                    conn.enabled
-                      ? 'bg-emerald-500/15 text-emerald-300'
-                      : 'bg-white/[0.05] text-zinc-400'
-                  }`}
-                >
+              <div className="flex items-center gap-2.5 shrink-0">
+                <Switch
+                  size="sm"
+                  checked={conn.enabled}
+                  onCheckedChange={(checked) => void onToggle(conn.id, checked)}
+                  aria-label={`Toggle ${conn.name}`}
+                />
+                <span className="text-xs text-zinc-400 w-14">
                   {conn.enabled ? 'Enabled' : 'Disabled'}
-                </button>
-                <button
+                </span>
+                <Button
                   type="button"
+                  variant="ghost"
+                  size="icon"
                   onClick={() => void onSync(conn.id)}
-                  className="h-9 w-9 inline-flex items-center justify-center rounded-lg text-zinc-400 hover:text-white hover:bg-white/[0.06] cursor-pointer"
+                  className="h-9 w-9 text-zinc-400 hover:text-white hover:bg-white/[0.06]"
                   title="Sync tools"
                   aria-label={`Sync ${conn.name}`}
                 >
                   <RefreshCw className="h-4 w-4" />
-                </button>
-                <button
+                </Button>
+                <Button
                   type="button"
+                  variant="ghost"
+                  size="icon"
                   onClick={() => void onDelete(conn.id)}
-                  className="h-9 w-9 inline-flex items-center justify-center rounded-lg text-zinc-400 hover:text-rose-400 hover:bg-rose-500/10 cursor-pointer"
+                  className="h-9 w-9 text-zinc-400 hover:text-rose-400 hover:bg-rose-500/10"
                   title="Remove"
                   aria-label={`Remove ${conn.name}`}
                 >
                   <Trash2 className="h-4 w-4" />
-                </button>
+                </Button>
               </div>
             </div>
           ))
         )}
       </div>
-    </div>
+    </Card>
   );
 }
 

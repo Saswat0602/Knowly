@@ -2,8 +2,11 @@
 
 import * as React from 'react';
 import type { EmbeddingProviderType, KnowledgeBaseDTO } from '@knowly/shared';
-import { Button, Input } from '@knowly/ui';
+import { Button } from 'oryn-ui/button';
+import { Input } from 'oryn-ui/input';
+import { Label } from 'oryn-ui/label';
 import { Modal } from 'oryn-ui/modal';
+import { Textarea } from 'oryn-ui/textarea';
 import {
   Select,
   SelectContent,
@@ -75,38 +78,48 @@ export function CreateKbModal({
       className="rounded-2xl"
     >
       <form onSubmit={handleSubmit} className="space-y-4">
-        <Input
-          id="kb-create-name"
-          label="Knowledge Base Name"
-          placeholder="e.g. Engineering Architecture"
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          required
-        />
-        <Input
-          id="kb-create-desc"
-          label="Description (optional)"
-          placeholder="Short summary of documents inside"
-          value={desc}
-          onChange={(e) => setDesc(e.target.value)}
-        />
         <div className="space-y-1.5">
-          <label htmlFor="kb-create-prompt" className="block text-xs font-medium text-zinc-300">
+          <Label htmlFor="kb-create-name" className="text-xs font-medium text-zinc-300">
+            Knowledge Base Name
+          </Label>
+          <Input
+            id="kb-create-name"
+            placeholder="e.g. Engineering Architecture"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            className="bg-[#090A0F] border-white/[0.08] text-xs"
+            required
+          />
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="kb-create-desc" className="text-xs font-medium text-zinc-300">
+            Description (optional)
+          </Label>
+          <Input
+            id="kb-create-desc"
+            placeholder="Short summary of documents inside"
+            value={desc}
+            onChange={(e) => setDesc(e.target.value)}
+            className="bg-[#090A0F] border-white/[0.08] text-xs"
+          />
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="kb-create-prompt" className="block text-xs font-medium text-zinc-300">
             Persona Prompt (optional)
-          </label>
-          <textarea
+          </Label>
+          <Textarea
             id="kb-create-prompt"
             rows={3}
             value={prompt}
             onChange={(e) => setPrompt(e.target.value)}
             placeholder="e.g. Answer as a principal systems engineer..."
-            className="w-full rounded-xl bg-[#090A0F] px-3 py-2 text-xs text-zinc-100 placeholder:text-zinc-600 focus:outline-none ring-1 ring-white/[0.08]"
+            className="rounded-xl bg-[#090A0F] border-white/[0.08] px-3 py-2 text-xs text-zinc-100 placeholder:text-zinc-600"
           />
         </div>
         <div className="space-y-1.5">
-          <label htmlFor="kb-create-embedding" className="block text-xs font-medium text-zinc-300">
+          <Label htmlFor="kb-create-embedding" className="block text-xs font-medium text-zinc-300">
             Embedding Model
-          </label>
+          </Label>
           <Select
             value={embProvider}
             onValueChange={(val) => {
@@ -135,7 +148,7 @@ export function CreateKbModal({
           <Button
             type="button"
             variant="outline"
-            size="md"
+            size="default"
             className="h-9"
             onClick={onClose}
           >
@@ -143,10 +156,11 @@ export function CreateKbModal({
           </Button>
           <Button
             type="submit"
-            variant="primary"
-            size="md"
+            variant="default"
+            size="default"
             className="h-9"
-            disabled={isCreating || !name.trim()}
+            loading={isCreating}
+            disabled={!name.trim()}
           >
             {isCreating ? 'Creating...' : 'Create Knowledge Base'}
           </Button>

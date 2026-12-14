@@ -2,7 +2,12 @@
 
 import * as React from 'react';
 import { ConnectorType, DataConnectorDTO, KnowledgeBaseDTO } from '@knowly/shared';
-import { Button, Input } from '@knowly/ui';
+import { Badge } from 'oryn-ui/badge';
+import { Button } from 'oryn-ui/button';
+import { Card } from 'oryn-ui/card';
+import { EmptyState } from 'oryn-ui/empty-state';
+import { Input } from 'oryn-ui/input';
+import { PasswordInput } from 'oryn-ui/password-input';
 import {
   Select,
   SelectContent,
@@ -10,7 +15,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from 'oryn-ui/select';
-import { RefreshCw, Trash2 } from 'lucide-react';
+import { Globe, RefreshCw, Trash2 } from 'lucide-react';
 
 const CONNECTOR_LABELS: Record<
   ConnectorType,
@@ -107,7 +112,7 @@ export function ConnectorsTab({
   };
 
   return (
-    <div className="rounded-2xl bg-[#10131C] p-6 space-y-5">
+    <Card className="rounded-2xl border-white/[0.06] bg-[#10131C] p-6 space-y-5 shadow-none">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-sm font-semibold text-white">Automated Data Connectors</h2>
@@ -141,6 +146,7 @@ export function ConnectorsTab({
               placeholder="Connector name"
               value={name}
               onChange={(e) => setName(e.target.value)}
+              className="h-10 bg-[#090A0F] border-white/[0.08] text-xs"
             />
           </div>
           <div className="sm:col-span-4">
@@ -167,20 +173,23 @@ export function ConnectorsTab({
               placeholder={meta.placeholder}
               value={target}
               onChange={(e) => setTarget(e.target.value)}
+              className="h-10 bg-[#090A0F] border-white/[0.08] text-xs"
             />
           </div>
         </div>
 
         <div className="flex flex-wrap sm:flex-nowrap items-center gap-3">
           {(type === ConnectorType.NOTION || type === ConnectorType.GOOGLE_DRIVE) && (
-            <Input
-              id="connector-token"
-              type="password"
-              placeholder="Access token (optional override)"
-              value={secret}
-              onChange={(e) => setSecret(e.target.value)}
-              className="sm:w-64 font-mono"
-            />
+            <div className="w-full sm:w-64">
+              <PasswordInput
+                id="connector-token"
+                autoComplete="off"
+                placeholder="Access token (optional override)"
+                value={secret}
+                onChange={(e) => setSecret(e.target.value)}
+                className="h-10 bg-[#090A0F] border-white/[0.08] text-xs font-mono"
+              />
+            </div>
           )}
           <Input
             id="connector-cron"
@@ -188,12 +197,12 @@ export function ConnectorsTab({
             placeholder="Optional cron schedule (e.g. 0 */6 * * *)"
             value={cron}
             onChange={(e) => setCron(e.target.value)}
-            className="flex-1 font-mono"
+            className="flex-1 h-10 bg-[#090A0F] border-white/[0.08] text-xs font-mono"
           />
           <Button
             type="submit"
-            variant="primary"
-            size="md"
+            variant="default"
+            size="default"
             className="h-10 px-4 shrink-0"
             disabled={!selectedKbId || !name.trim() || !target.trim()}
           >
@@ -205,9 +214,12 @@ export function ConnectorsTab({
 
       <div className="divide-y divide-white/[0.05]">
         {connectors.length === 0 ? (
-          <p className="text-xs text-zinc-500 py-4">
-            No automated connectors configured for this Knowledge Base yet.
-          </p>
+          <EmptyState
+            icon={Globe}
+            title="No data connectors"
+            description="No automated connectors configured for this Knowledge Base yet."
+            className="py-8"
+          />
         ) : (
           connectors.map((c) => (
             <div
@@ -217,20 +229,26 @@ export function ConnectorsTab({
               <div className="min-w-0 space-y-1">
                 <div className="font-medium text-white flex flex-wrap items-center gap-2">
                   <span>{c.name}</span>
-                  <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-white/[0.06] text-zinc-300">
+                  <Badge
+                    variant="secondary"
+                    size="sm"
+                    className="text-[11px] font-mono px-2 py-0.5 rounded bg-white/[0.06] text-zinc-300"
+                  >
                     {c.type}
-                  </span>
-                  <span
-                    className={`text-[11px] font-mono px-2 py-0.5 rounded ${
+                  </Badge>
+                  <Badge
+                    variant={
                       c.status === 'FAILED'
-                        ? 'bg-rose-500/15 text-rose-300'
+                        ? 'destructive'
                         : c.status === 'SYNCING' || c.status === 'QUEUED'
-                          ? 'bg-amber-500/15 text-amber-300'
-                          : 'bg-emerald-500/15 text-emerald-300'
-                    }`}
+                          ? 'warning'
+                          : 'success'
+                    }
+                    size="sm"
+                    className="text-[11px] font-mono px-2 py-0.5 rounded border-0"
                   >
                     {c.status}
-                  </span>
+                  </Badge>
                 </div>
                 <div className="text-[11px] font-mono text-zinc-500 truncate">
                   {String(c.config.url ?? c.config.repo ?? c.config.pageId ?? c.config.folderId ?? '')}{' '}
@@ -239,30 +257,34 @@ export function ConnectorsTab({
                 {c.lastError && <div className="text-xs text-rose-400">{c.lastError}</div>}
               </div>
               <div className="flex items-center gap-1.5 shrink-0">
-                <button
+                <Button
                   type="button"
+                  variant="ghost"
+                  size="icon"
                   onClick={() => void onSyncConnector(c.id)}
-                  className="h-9 w-9 inline-flex items-center justify-center rounded-lg text-zinc-400 hover:text-white hover:bg-white/[0.06] cursor-pointer"
+                  className="h-9 w-9 text-zinc-400 hover:text-white hover:bg-white/[0.06]"
                   title="Sync now"
                   aria-label={`Sync ${c.name}`}
                 >
                   <RefreshCw className="h-4 w-4" />
-                </button>
-                <button
+                </Button>
+                <Button
                   type="button"
+                  variant="ghost"
+                  size="icon"
                   onClick={() => void onDeleteConnector(c.id)}
-                  className="h-9 w-9 inline-flex items-center justify-center rounded-lg text-zinc-400 hover:text-rose-400 hover:bg-rose-500/10 cursor-pointer"
+                  className="h-9 w-9 text-zinc-400 hover:text-rose-400 hover:bg-rose-500/10"
                   title="Delete connector"
                   aria-label={`Delete ${c.name}`}
                 >
                   <Trash2 className="h-4 w-4" />
-                </button>
+                </Button>
               </div>
             </div>
           ))
         )}
       </div>
-    </div>
+    </Card>
   );
 }
 

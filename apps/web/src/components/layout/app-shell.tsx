@@ -4,6 +4,10 @@ import * as React from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import type { UserLLMConfigDTO } from '@knowly/shared';
+import { Button } from 'oryn-ui/button';
+import { Badge } from 'oryn-ui/badge';
+import { Separator } from 'oryn-ui/separator';
+import { Sheet, SheetContent, SheetDescription, SheetTitle } from 'oryn-ui/sheet';
 import {
   BarChart3,
   BookOpen,
@@ -141,14 +145,16 @@ export function AppShell({
             </span>
           </div>
         </Link>
-        <button
+        <Button
           type="button"
+          variant="ghost"
+          size="icon"
           onClick={() => setMobileMenuOpen(false)}
-          className="lg:hidden p-2 rounded-lg text-zinc-400 hover:text-white hover:bg-white/[0.06] cursor-pointer"
+          className="lg:hidden h-8 w-8 text-zinc-400 hover:text-white hover:bg-white/[0.06]"
           aria-label="Close navigation"
         >
           <X className="h-4 w-4" />
-        </button>
+        </Button>
       </div>
 
       <nav className="px-3 py-3 space-y-1 shrink-0" aria-label="Primary navigation">
@@ -186,34 +192,39 @@ export function AppShell({
 
       {!sidebarSlot && <div className="flex-1" />}
 
-      <div className="p-3 pb-16 border-t border-white/[0.05] space-y-1.5 shrink-0">
-        <button
+      <Separator className="bg-white/[0.05]" />
+      <div className="p-3 pb-16 space-y-1.5 shrink-0">
+        <Button
           type="button"
+          variant="ghost"
           onClick={handleOpenSettings}
-          className="w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-lg text-xs text-zinc-300 hover:text-white hover:bg-white/[0.05] transition-colors cursor-pointer"
+          className="w-full h-auto justify-between gap-2 px-3 py-2.5 rounded-lg text-xs text-zinc-300 hover:text-white hover:bg-white/[0.05]"
           title="Configure AI Provider & Model"
         >
           <span className="flex items-center gap-2.5 min-w-0">
             <SlidersHorizontal className="h-3.5 w-3.5 text-zinc-400 shrink-0" />
             <span className="truncate font-medium">{modelPreview.modelLabel}</span>
           </span>
-          <span
-            className={`text-[10px] font-mono px-1.5 py-0.5 rounded-md shrink-0 ${
+          <Badge
+            variant={
               modelPreview.hasKey
-                ? 'bg-emerald-500/15 text-emerald-300'
+                ? 'success'
                 : modelPreview.isMock
-                  ? 'bg-white/[0.06] text-zinc-400'
-                  : 'bg-amber-500/15 text-amber-300'
-            }`}
+                  ? 'secondary'
+                  : 'warning'
+            }
+            size="sm"
+            className="text-[10px] font-mono px-1.5 py-0.5 rounded-md shrink-0"
           >
             {modelPreview.isMock ? 'Mock' : modelPreview.providerLabel}
-          </span>
-        </button>
+          </Badge>
+        </Button>
 
-        <button
+        <Button
           type="button"
+          variant="ghost"
           onClick={handleOpenAuth}
-          className="w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-lg text-xs text-zinc-300 hover:text-white hover:bg-white/[0.05] transition-colors cursor-pointer"
+          className="w-full h-auto justify-between gap-2 px-3 py-2.5 rounded-lg text-xs text-zinc-300 hover:text-white hover:bg-white/[0.05]"
           title="Switch Workspace or Sign In"
         >
           <span className="flex items-center gap-2.5 min-w-0">
@@ -227,7 +238,7 @@ export function AppShell({
               activeProfile ? 'bg-emerald-400' : 'bg-zinc-600'
             }`}
           />
-        </button>
+        </Button>
       </div>
     </div>
   );
@@ -244,30 +255,32 @@ export function AppShell({
       </aside>
 
       {/* Mobile & tablet slide-over drawer */}
-      {mobileMenuOpen && (
-        <div className="fixed inset-0 z-50 flex lg:hidden">
-          <div
-            className="fixed inset-0 bg-black/70 backdrop-blur-xs"
-            onClick={() => setMobileMenuOpen(false)}
-          />
-          <aside className="relative z-10 w-68 max-w-[85vw] h-full border-r border-white/[0.08] shadow-2xl">
-            {railContent}
-          </aside>
-        </div>
-      )}
+      <Sheet open={mobileMenuOpen} onOpenChange={setMobileMenuOpen}>
+        <SheetContent
+          side="left"
+          showCloseButton={false}
+          className="w-68 max-w-[85vw] p-0 bg-[#0C0E14] border-white/[0.08] lg:hidden"
+        >
+          <SheetTitle className="sr-only">Navigation Menu</SheetTitle>
+          <SheetDescription className="sr-only">Primary application navigation</SheetDescription>
+          {railContent}
+        </SheetContent>
+      </Sheet>
 
       {/* Main Content Area */}
       <div className="flex-1 min-w-0 flex flex-col">
         <header className="min-h-14 px-4 sm:px-6 py-2.5 border-b border-white/[0.05] bg-[#0B0C11]/80 backdrop-blur-sm flex flex-wrap items-center justify-between gap-3 shrink-0">
           <div className="flex items-center gap-3 min-w-0">
-            <button
+            <Button
               type="button"
+              variant="ghost"
+              size="icon"
               onClick={() => setMobileMenuOpen(true)}
-              className="lg:hidden h-9 w-9 inline-flex items-center justify-center rounded-lg bg-white/[0.05] hover:bg-white/[0.09] text-zinc-200 cursor-pointer shrink-0"
+              className="lg:hidden h-9 w-9 bg-white/[0.05] hover:bg-white/[0.09] text-zinc-200 shrink-0"
               aria-label="Open navigation"
             >
               <Menu className="h-4 w-4" />
-            </button>
+            </Button>
             <div className="min-w-0">
               <h1 className="text-sm font-semibold text-white tracking-tight truncate">{title}</h1>
               {subtitle && (

@@ -2,7 +2,12 @@
 
 import * as React from 'react';
 import type { EmbeddingProviderType, KnowledgeBaseDTO } from '@knowly/shared';
-import { Button, Input } from '@knowly/ui';
+import { Button } from 'oryn-ui/button';
+import { Card } from 'oryn-ui/card';
+import { Input } from 'oryn-ui/input';
+import { Label } from 'oryn-ui/label';
+import { Slider } from 'oryn-ui/slider';
+import { Textarea } from 'oryn-ui/textarea';
 import {
   Select,
   SelectContent,
@@ -88,123 +93,137 @@ export function KbSettingsPanel({ activeKb, onSave }: KbSettingsPanelProps) {
   };
 
   return (
-    <form
-      onSubmit={handleSubmit}
-      className="rounded-2xl bg-[#10131C] p-6 space-y-5 max-w-2xl"
-    >
-      <div className="space-y-1">
-        <h2 className="text-sm font-semibold text-white">
-          Assistant Persona &amp; Vector Embeddings
-        </h2>
-        <p className="text-xs text-zinc-400">
-          Customize domain tone, generation temperature, and per-KB embedding isolation.
-        </p>
-      </div>
-
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        <Input
-          id="kb-edit-name"
-          label="Knowledge Base Name"
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          required
-        />
-        <Input
-          id="kb-edit-desc"
-          label="Description"
-          value={desc}
-          onChange={(e) => setDesc(e.target.value)}
-          placeholder="Optional short summary"
-        />
-      </div>
-
-      <div className="space-y-1.5">
-        <label htmlFor="kb-edit-system-prompt" className="block text-xs font-medium text-zinc-300">
-          Assistant Persona Prompt
-        </label>
-        <textarea
-          id="kb-edit-system-prompt"
-          rows={4}
-          value={prompt}
-          onChange={(e) => setPrompt(e.target.value)}
-          placeholder="e.g. Respond concisely as a principal engineering architect with clear bullet points."
-          className="w-full rounded-xl bg-[#090A0F] px-3.5 py-2.5 text-sm text-zinc-100 placeholder:text-zinc-600 focus:outline-none ring-1 ring-white/[0.08] focus:ring-white/[0.2]"
-        />
-      </div>
-
-      <div className="space-y-2">
-        <div className="flex items-center justify-between text-xs text-zinc-300">
-          <label htmlFor="kb-edit-temp" className="font-medium">
-            Default Temperature
-          </label>
-          <span className="font-mono text-emerald-400">{temp.toFixed(1)}</span>
+    <Card className="rounded-2xl border-white/[0.06] bg-[#10131C] p-6 max-w-2xl shadow-none">
+      <form onSubmit={handleSubmit} className="space-y-5">
+        <div className="space-y-1">
+          <h2 className="text-sm font-semibold text-white">
+            Assistant Persona &amp; Vector Embeddings
+          </h2>
+          <p className="text-xs text-zinc-400">
+            Customize domain tone, generation temperature, and per-KB embedding isolation.
+          </p>
         </div>
-        <input
-          id="kb-edit-temp"
-          type="range"
-          min={0}
-          max={1}
-          step={0.1}
-          value={temp}
-          onChange={(e) => setTemp(Number(e.target.value))}
-          className="w-full accent-emerald-500 cursor-pointer"
-        />
-      </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-white/[0.05]">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div className="space-y-1.5">
+            <Label htmlFor="kb-edit-name" className="text-xs font-medium text-zinc-300">
+              Knowledge Base Name
+            </Label>
+            <Input
+              id="kb-edit-name"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              className="bg-[#090A0F] border-white/[0.08] text-xs"
+              required
+            />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="kb-edit-desc" className="text-xs font-medium text-zinc-300">
+              Description
+            </Label>
+            <Input
+              id="kb-edit-desc"
+              value={desc}
+              onChange={(e) => setDesc(e.target.value)}
+              placeholder="Optional short summary"
+              className="bg-[#090A0F] border-white/[0.08] text-xs"
+            />
+          </div>
+        </div>
+
         <div className="space-y-1.5">
-          <label
-            htmlFor="kb-edit-embedding-provider"
-            className="block text-xs font-medium text-zinc-300"
-          >
-            Embedding Provider
-          </label>
-          <Select
-            value={embProvider}
-            onValueChange={(val) => {
-              const provider = val as EmbeddingProviderType;
-              setEmbProvider(provider);
-              const match = EMBEDDING_OPTIONS.find((o) => o.provider === provider);
-              if (match) setEmbModel(match.defaultModel);
-            }}
-          >
-            <SelectTrigger
-              id="kb-edit-embedding-provider"
-              className="h-10 bg-[#090A0F] border-white/[0.08] text-xs text-zinc-100"
-            >
-              <SelectValue>{selectedEmbLabel}</SelectValue>
-            </SelectTrigger>
-            <SelectContent className="bg-[#151823] border-white/[0.08] text-zinc-100">
-              {EMBEDDING_OPTIONS.map((opt) => (
-                <SelectItem key={opt.provider} value={opt.provider} className="text-xs">
-                  {opt.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <Label htmlFor="kb-edit-system-prompt" className="block text-xs font-medium text-zinc-300">
+            Assistant Persona Prompt
+          </Label>
+          <Textarea
+            id="kb-edit-system-prompt"
+            rows={4}
+            value={prompt}
+            onChange={(e) => setPrompt(e.target.value)}
+            placeholder="e.g. Respond concisely as a principal engineering architect with clear bullet points."
+            className="rounded-xl bg-[#090A0F] border-white/[0.08] px-3.5 py-2.5 text-sm text-zinc-100 placeholder:text-zinc-600"
+          />
         </div>
 
-        <Input
-          id="kb-edit-embedding-model"
-          label="Embedding Model ID"
-          value={embModel}
-          onChange={(e) => setEmbModel(e.target.value)}
-          className="font-mono"
-        />
-      </div>
+        <div className="space-y-2">
+          <div className="flex items-center justify-between text-xs text-zinc-300">
+            <Label htmlFor="kb-edit-temp" className="font-medium text-xs">
+              Default Temperature
+            </Label>
+            <span className="font-mono text-emerald-400">{temp.toFixed(1)}</span>
+          </div>
+          <Slider
+            id="kb-edit-temp"
+            min={0}
+            max={1}
+            step={0.1}
+            value={temp}
+            onValueChange={(val) => setTemp(Array.isArray(val) ? (val[0] ?? 0.2) : val)}
+            aria-label="Default Temperature"
+            fullWidth
+          />
+        </div>
 
-      <div className="flex justify-end pt-2">
-        <Button
-          type="submit"
-          variant="primary"
-          size="md"
-          className="h-10 px-5 text-xs font-semibold"
-          disabled={isSaving || !name.trim()}
-        >
-          {isSaving ? 'Saving...' : 'Save Settings'}
-        </Button>
-      </div>
-    </form>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-white/[0.05]">
+          <div className="space-y-1.5">
+            <Label
+              htmlFor="kb-edit-embedding-provider"
+              className="block text-xs font-medium text-zinc-300"
+            >
+              Embedding Provider
+            </Label>
+            <Select
+              value={embProvider}
+              onValueChange={(val) => {
+                const provider = val as EmbeddingProviderType;
+                setEmbProvider(provider);
+                const match = EMBEDDING_OPTIONS.find((o) => o.provider === provider);
+                if (match) setEmbModel(match.defaultModel);
+              }}
+            >
+              <SelectTrigger
+                id="kb-edit-embedding-provider"
+                className="h-10 bg-[#090A0F] border-white/[0.08] text-xs text-zinc-100"
+              >
+                <SelectValue>{selectedEmbLabel}</SelectValue>
+              </SelectTrigger>
+              <SelectContent className="bg-[#151823] border-white/[0.08] text-zinc-100">
+                {EMBEDDING_OPTIONS.map((opt) => (
+                  <SelectItem key={opt.provider} value={opt.provider} className="text-xs">
+                    {opt.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
+          <div className="space-y-1.5">
+            <Label htmlFor="kb-edit-embedding-model" className="text-xs font-medium text-zinc-300">
+              Embedding Model ID
+            </Label>
+            <Input
+              id="kb-edit-embedding-model"
+              value={embModel}
+              onChange={(e) => setEmbModel(e.target.value)}
+              className="h-10 bg-[#090A0F] border-white/[0.08] text-xs font-mono"
+            />
+          </div>
+        </div>
+
+        <div className="flex justify-end pt-2">
+          <Button
+            type="submit"
+            variant="default"
+            size="default"
+            className="h-10 px-5 text-xs font-semibold"
+            loading={isSaving}
+            disabled={!name.trim()}
+          >
+            {isSaving ? 'Saving...' : 'Save Settings'}
+          </Button>
+        </div>
+      </form>
+    </Card>
   );
 }
 

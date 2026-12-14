@@ -1,9 +1,14 @@
 'use client';
 
 import * as React from 'react';
-import { Button, Input } from '@knowly/ui';
-import { Modal } from 'oryn-ui/modal';
 import { Alert, AlertDescription } from 'oryn-ui/alert';
+import { Button } from 'oryn-ui/button';
+import { Card } from 'oryn-ui/card';
+import { Input } from 'oryn-ui/input';
+import { Label } from 'oryn-ui/label';
+import { Modal } from 'oryn-ui/modal';
+import { PasswordInput } from 'oryn-ui/password-input';
+import { Tabs, TabsList, TabsTrigger } from 'oryn-ui/tabs';
 import { LogOut } from 'lucide-react';
 import { WorkspaceProfile } from '@/hooks/use-workspace-auth';
 
@@ -68,7 +73,7 @@ export function WorkspaceAuthModal({
     >
       {authProfile ? (
         <div className="space-y-4">
-          <div className="p-3.5 rounded-lg bg-zinc-900/70 border border-zinc-800 space-y-2 text-xs">
+          <Card className="p-3.5 rounded-lg bg-zinc-900/70 border-zinc-800 space-y-2 text-xs shadow-none">
             <div className="flex items-center justify-between">
               <span className="text-zinc-400">User</span>
               <span className="text-white font-medium">{authProfile.user.name}</span>
@@ -81,7 +86,7 @@ export function WorkspaceAuthModal({
               <span className="text-zinc-400">Organization</span>
               <span className="text-emerald-400 font-medium">{authProfile.organization.name}</span>
             </div>
-          </div>
+          </Card>
 
           <div className="flex items-center justify-end gap-2 pt-2 border-t border-zinc-800">
             <Button type="button" variant="outline" size="sm" onClick={onClose}>
@@ -104,34 +109,22 @@ export function WorkspaceAuthModal({
         </div>
       ) : (
         <form onSubmit={handleSubmit} className="space-y-3.5">
-          <div className="grid grid-cols-2 gap-2 p-1 rounded-lg bg-zinc-900 border border-zinc-800">
-            <button
-              type="button"
-              onClick={() => {
-                setMode('login');
-                onClearError();
-              }}
-              className={`py-1.5 rounded-md text-xs font-medium cursor-pointer transition-colors ${
-                mode === 'login' ? 'bg-zinc-800 text-white' : 'text-zinc-400 hover:text-zinc-200'
-              }`}
-            >
-              Sign In
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setMode('register');
-                onClearError();
-              }}
-              className={`py-1.5 rounded-md text-xs font-medium cursor-pointer transition-colors ${
-                mode === 'register'
-                  ? 'bg-zinc-800 text-white'
-                  : 'text-zinc-400 hover:text-zinc-200'
-              }`}
-            >
-              Create Workspace
-            </button>
-          </div>
+          <Tabs
+            value={mode}
+            onValueChange={(v) => {
+              setMode(v as 'login' | 'register');
+              onClearError();
+            }}
+          >
+            <TabsList className="grid w-full grid-cols-2 bg-zinc-900 border border-zinc-800">
+              <TabsTrigger value="login" className="text-xs">
+                Sign In
+              </TabsTrigger>
+              <TabsTrigger value="register" className="text-xs">
+                Create Workspace
+              </TabsTrigger>
+            </TabsList>
+          </Tabs>
 
           {authError && (
             <Alert variant="destructive" className="bg-rose-500/10 border-rose-500/30 text-rose-300">
@@ -141,53 +134,80 @@ export function WorkspaceAuthModal({
 
           {mode === 'register' && (
             <>
-              <Input
-                type="text"
-                label="Full Name"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder="Saswat Mohanty"
-                required
-              />
-              <Input
-                type="text"
-                label="Organization / Workspace Name"
-                value={orgName}
-                onChange={(e) => setOrgName(e.target.value)}
-                placeholder="Acme Engineering (optional)"
-              />
+              <div className="space-y-1.5">
+                <Label htmlFor="workspace-auth-name" className="text-xs font-medium text-zinc-300">
+                  Full Name
+                </Label>
+                <Input
+                  id="workspace-auth-name"
+                  type="text"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  placeholder="Saswat Mohanty"
+                  className="bg-[#0A0C12] border-zinc-700/80 text-xs"
+                  required
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="workspace-auth-org" className="text-xs font-medium text-zinc-300">
+                  Organization / Workspace Name
+                </Label>
+                <Input
+                  id="workspace-auth-org"
+                  type="text"
+                  value={orgName}
+                  onChange={(e) => setOrgName(e.target.value)}
+                  placeholder="Acme Engineering (optional)"
+                  className="bg-[#0A0C12] border-zinc-700/80 text-xs"
+                />
+              </div>
             </>
           )}
 
-          <Input
-            id="workspace-auth-email"
-            name="email"
-            type="email"
-            label="Email"
-            autoComplete="email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            placeholder="you@company.com"
-            required
-          />
+          <div className="space-y-1.5">
+            <Label htmlFor="workspace-auth-email" className="text-xs font-medium text-zinc-300">
+              Email
+            </Label>
+            <Input
+              id="workspace-auth-email"
+              name="email"
+              type="email"
+              autoComplete="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="you@company.com"
+              className="bg-[#0A0C12] border-zinc-700/80 text-xs"
+              required
+            />
+          </div>
 
-          <Input
-            id="workspace-auth-password"
-            name="password"
-            type="password"
-            label="Password"
-            autoComplete={mode === 'register' ? 'new-password' : 'current-password'}
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            placeholder="Minimum 6 characters"
-            required
-          />
+          <div className="space-y-1.5">
+            <Label htmlFor="workspace-auth-password" className="text-xs font-medium text-zinc-300">
+              Password
+            </Label>
+            <PasswordInput
+              id="workspace-auth-password"
+              name="password"
+              autoComplete={mode === 'register' ? 'new-password' : 'current-password'}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder="Minimum 6 characters"
+              className="bg-[#0A0C12] border-zinc-700/80 text-xs"
+              required
+            />
+          </div>
 
           <div className="pt-3 flex items-center justify-end gap-2.5 border-t border-white/[0.06]">
-            <Button type="button" variant="outline" size="md" className="h-9" onClick={onClose}>
+            <Button type="button" variant="outline" size="default" className="h-9" onClick={onClose}>
               Cancel
             </Button>
-            <Button type="submit" variant="primary" size="md" className="h-9" disabled={isSubmitting}>
+            <Button
+              type="submit"
+              variant="default"
+              size="default"
+              className="h-9"
+              loading={isSubmitting}
+            >
               {isSubmitting
                 ? 'Please wait...'
                 : mode === 'register'
