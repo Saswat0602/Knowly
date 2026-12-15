@@ -253,7 +253,46 @@ export interface ConversationHistoryTurn {
   content: string;
 }
 
-export type RagExecutionMode = 'standard' | 'agent';
+export type RagExecutionMode = 'standard' | 'agent' | 'deep_research';
+
+export interface DeepResearchFindingDTO {
+  claim: string;
+  sourceUrl: string;
+  sourceTitle?: string;
+  sourceType: 'kb' | 'web';
+  evidenceSnippet: string;
+  confidence: 'HIGH' | 'MEDIUM' | 'LOW';
+  conflictNote?: string;
+}
+
+export interface DeepResearchContradictionDTO {
+  topic: string;
+  claimA: string;
+  sourceA: string;
+  claimB: string;
+  sourceB: string;
+}
+
+export interface DeepResearchSourceDTO {
+  url: string;
+  title: string;
+  sourceType: 'kb' | 'web';
+  documentId?: string;
+  snippet?: string;
+}
+
+export interface DeepResearchReportDTO {
+  topic: string;
+  summary: string;
+  keyFindings: DeepResearchFindingDTO[];
+  contradictions: DeepResearchContradictionDTO[];
+  sources: DeepResearchSourceDTO[];
+  conclusion: string;
+  loopsUsed: number;
+  verificationScore: number;
+  rejectedClaimsCount?: number;
+  webSearchUsed?: boolean;
+}
 
 export type AgentStepType =
   | 'plan'
@@ -390,6 +429,7 @@ export interface ConversationMessageDTO {
   rewrittenQuery?: string;
   citations?: RagCitationDTO[];
   agentSteps?: AgentStepDTO[];
+  researchReport?: DeepResearchReportDTO;
   groundednessScore?: number;
   latencyMs?: number;
   tokensUsed?: TokenUsageDTO;
@@ -449,6 +489,7 @@ export interface RagQueryResponseDTO {
   conversationId?: string;
   rewrittenQuery?: string;
   agentSteps?: AgentStepDTO[];
+  researchReport?: DeepResearchReportDTO;
   groundednessScore?: number;
   tokensUsed?: TokenUsageDTO;
   estimatedCostUsd?: number;
@@ -467,6 +508,7 @@ export type RagStreamEvent =
       cacheHit?: 'exact' | 'semantic';
     }
   | { type: 'agent_step'; step: AgentStepDTO }
+  | { type: 'research_report'; report: DeepResearchReportDTO }
   | {
       type: 'approval_required';
       threadId: string;

@@ -85,12 +85,12 @@ export class RagQueryDto {
   query!: string;
 
   @ApiPropertyOptional({
-    description: 'Execution mode: standard single-shot RAG or autonomous multi-step agent',
-    enum: ['standard', 'agent'],
+    description: 'Execution mode: standard RAG, autonomous multi-step agent, or deep research',
+    enum: ['standard', 'agent', 'deep_research'],
     default: 'standard',
   })
   @IsOptional()
-  @IsIn(['standard', 'agent'])
+  @IsIn(['standard', 'agent', 'deep_research'])
   mode?: RagExecutionMode = 'standard';
 
   @ApiPropertyOptional({

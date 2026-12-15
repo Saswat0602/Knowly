@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { RagCitationDTO } from '@knowly/shared';
 import {
+  verifyDeepResearchFindings,
   verifyInlineCitations,
   verifyStructuredReportClaims,
   wrapUntrustedToolData,
@@ -99,4 +100,50 @@ test('wrapUntrustedToolData neutralizes tag breakout attempts and ContextBuilder
 
   assert.ok(built.contextText.includes('<untrusted_tool_data source="source-1">'));
   assert.ok(built.contextText.includes('&lt;/untrusted_tool_data&gt;'));
+});
+
+test('verifyDeepResearchFindings purges unknown URLs and ungrounded snippets deterministically', () => {
+  const result = verifyDeepResearchFindings(
+    [
+      {
+        claim: 'Knowly uses pgvector HNSW indexing',
+        sourceUrl: 'kb://doc-1',
+        sourceType: 'kb',
+        evidenceSnippet: 'PostgreSQL with pgvector HNSW indexing and ChromaDB',
+        confidence: 'HIGH',
+      },
+      {
+        claim: 'Hallucinated URL claim',
+        sourceUrl: 'https://invented.example.com/fake',
+        sourceType: 'web',
+        evidenceSnippet: 'Fake snippet',
+        confidence: 'LOW',
+      },
+      {
+        claim: 'Mismatched snippet claim',
+        sourceUrl: 'kb://doc-2',
+        sourceType: 'kb',
+        evidenceSnippet: 'Quantum blockchain Consensus protocol',
+        confidence: 'MEDIUM',
+      },
+    ],
+    [
+      {
+        sourceUrl: 'kb://doc-1/',
+        sourceType: 'kb',
+        content: 'Knowly uses PostgreSQL with pgvector HNSW indexing and ChromaDB.',
+      },
+      {
+        sourceUrl: 'kb://doc-2',
+        sourceType: 'kb',
+        content: 'AES-256-GCM encryption protects workspace vault keys.',
+      },
+    ],
+  );
+
+  assert.equal(result.verifiedFindings.length, 1);
+  assert.equal(result.rejectedClaims.length, 2);
+  assert.equal(result.rejectedClaims[0]?.reason, 'UNKNOWN_SOURCE_URL');
+  assert.equal(result.rejectedClaims[1]?.reason, 'SNIPPET_NOT_FOUND_IN_EVIDENCE');
+  assert.equal(result.verificationScore, 0.33);
 });
