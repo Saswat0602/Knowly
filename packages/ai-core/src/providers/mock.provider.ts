@@ -140,7 +140,91 @@ export class MockAIProvider implements ILLMProvider, IEmbeddingProvider {
     });
   }
 
+  private synthesizeDeepResearchPlannerJson(userPrompt: string): string {
+    const topicMarker = 'RESEARCH TOPIC:\n';
+    const idx = userPrompt.indexOf(topicMarker);
+    const topic =
+      idx >= 0
+        ? userPrompt.slice(idx + topicMarker.length).split('\n\n')[0]?.trim() ?? 'Research topic'
+        : 'Research topic';
+
+    return JSON.stringify({
+      focusAreas: [topic, 'Technical architecture & evidence comparison'],
+      initialQueries: [topic, `${topic} architecture trade-offs`],
+      needsExternalSearch: true,
+    });
+  }
+
+  private synthesizeDeepResearchReviewerJson(userPrompt: string): string {
+    const countMatch = userPrompt.match(/EVIDENCE COUNT:\s*(\d+)/);
+    const count = countMatch?.[1] ? parseInt(countMatch[1], 10) : 0;
+    if (count > 0) {
+      return JSON.stringify({
+        sufficient: true,
+        missingAngles: [],
+        followUpQueries: [],
+        potentialContradictions: [],
+      });
+    }
+
+    const q = this.extractUserQuestion(userPrompt) || 'overview';
+    return JSON.stringify({
+      sufficient: false,
+      missingAngles: ['Primary source evidence missing'],
+      followUpQueries: [`${q} specifications`],
+      potentialContradictions: [],
+    });
+  }
+
+  private synthesizeDeepResearchReportJson(userPrompt: string): string {
+    const evidenceMatches = [
+      ...userPrompt.matchAll(
+        /\[Evidence \d+\] sourceUrl=([^\s|]+)\s*\|\s*sourceType=(kb|web)\s*\|\s*title=([^\n]+)\n<untrusted_tool_data[^>]*>\n([\s\S]*?)\n<\/untrusted_tool_data>/g,
+      ),
+    ];
+
+    const keyFindings = evidenceMatches.slice(0, 5).map((m) => {
+      const sourceUrl = m[1] || 'kb://unknown';
+      const sourceType = m[2] === 'web' ? 'web' : 'kb';
+      const sourceTitle = (m[3] || sourceUrl).trim();
+      const body = (m[4] || '').trim().split('\n')[0]?.trim().slice(0, 220) || 'Verified evidence';
+      return {
+        claim: body,
+        sourceUrl,
+        sourceTitle,
+        sourceType,
+        evidenceSnippet: body,
+        confidence: 'HIGH',
+      };
+    });
+
+    return JSON.stringify({
+      summary:
+        keyFindings.length > 0
+          ? `Collected and deterministically verified ${keyFindings.length} evidence finding(s) across workspace and research sources.`
+          : 'No matching evidence chunks were found for the research topic.',
+      keyFindings,
+      contradictions: [],
+      conclusion:
+        keyFindings.length > 0
+          ? 'All reported findings above match verified source URLs and text excerpts.'
+          : 'Upload supporting documentation or enable Tavily live search to enrich results.',
+    });
+  }
+
   private synthesizeRagResponse(userPrompt: string, systemPrompt = ''): string {
+    if (systemPrompt.includes('Knowly Deep Research Planner')) {
+      return this.synthesizeDeepResearchPlannerJson(userPrompt);
+    }
+
+    if (systemPrompt.includes('Knowly Deep Research Evidence Reviewer')) {
+      return this.synthesizeDeepResearchReviewerJson(userPrompt);
+    }
+
+    if (systemPrompt.includes('Knowly Deep Research Report Synthesizer')) {
+      return this.synthesizeDeepResearchReportJson(userPrompt);
+    }
+
     if (systemPrompt.includes('Autonomous Agent Planner')) {
       return this.synthesizeAgentPlannerJson(userPrompt);
     }
