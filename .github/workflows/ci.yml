@@ -50,6 +50,9 @@ jobs:
       - name: Run NestJS API unit tests
         run: pnpm --filter=api test
 
+      - name: Run Worker unit tests
+        run: pnpm --filter=worker test
+
   python-rag-service:
     name: Python RAG Service Pytest
     runs-on: ubuntu-latest

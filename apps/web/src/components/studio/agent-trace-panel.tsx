@@ -7,6 +7,7 @@ import { Badge } from 'oryn-ui/badge';
 import { Button } from 'oryn-ui/button';
 import { Card } from 'oryn-ui/card';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from 'oryn-ui/collapsible';
+import { Input } from 'oryn-ui/input';
 import { Spinner } from 'oryn-ui/spinner';
 import {
   Brain,
@@ -31,7 +32,7 @@ interface AgentTracePanelProps {
   isStreaming?: boolean;
   latencyMs?: number;
   pendingApproval?: PendingToolApprovalUI;
-  onResolveApproval?: (approved: boolean) => void;
+  onResolveApproval?: (approved: boolean, feedback?: string) => void;
 }
 
 const STEP_LABELS: Record<AgentStepType, { label: string; badgeClass: string }> = {
@@ -86,6 +87,7 @@ export function AgentTracePanel({
   const hasSteps = Boolean(steps && steps.length > 0);
   const hasThinking = Boolean(thinkingText && thinkingText.trim().length > 0);
   const [expanded, setExpanded] = React.useState(false);
+  const [approvalNote, setApprovalNote] = React.useState('');
   const userToggledRef = React.useRef(false);
 
   const runningStep = steps?.find((s) => s.status === 'running');
@@ -234,7 +236,11 @@ export function AgentTracePanel({
                       size="sm"
                       variant="ghost"
                       className="text-xs h-7 text-zinc-300 hover:text-white"
-                      onClick={() => onResolveApproval(false)}
+                      onClick={() => {
+                        const note = approvalNote.trim() || undefined;
+                        setApprovalNote('');
+                        onResolveApproval(false, note);
+                      }}
                     >
                       Deny
                     </Button>
@@ -243,14 +249,18 @@ export function AgentTracePanel({
                       size="sm"
                       variant="default"
                       className="text-xs h-7"
-                      onClick={() => onResolveApproval(true)}
+                      onClick={() => {
+                        const note = approvalNote.trim() || undefined;
+                        setApprovalNote('');
+                        onResolveApproval(true, note);
+                      }}
                     >
                       Approve &amp; Continue
                     </Button>
                   </div>
                 }
               >
-                <div className="min-w-0 flex-1 space-y-1">
+                <div className="min-w-0 flex-1 space-y-1.5">
                   <div className="text-xs font-semibold text-amber-200">
                     Confirm external tool execution: <code className="font-mono">{pendingApproval.toolName}</code>
                   </div>
@@ -260,6 +270,12 @@ export function AgentTracePanel({
                   <pre className="p-2 rounded bg-[#090B10] border border-zinc-800 text-[10px] font-mono text-zinc-300 overflow-x-auto">
                     {JSON.stringify(pendingApproval.toolArgs, null, 2)}
                   </pre>
+                  <Input
+                    value={approvalNote}
+                    onChange={(e) => setApprovalNote(e.target.value)}
+                    placeholder="Optional guidance or rejection reason..."
+                    className="h-7 text-[11px] bg-[#090B10] border-zinc-800"
+                  />
                 </div>
               </Alert>
             )}

@@ -14,6 +14,7 @@ import {
   resolvePythonServiceBaseUrl,
   storeConnectorFile,
 } from './document-indexer.helper';
+import { fetchGithubRepositoryFiles } from './github-connector.helper';
 
 interface SyncPage {
   sourceUrl: string;
@@ -43,53 +44,6 @@ async function callPythonExtractor(
     title: p.title,
     markdown: p.markdown,
   }));
-}
-
-async function fetchGithubMarkdownFiles(config: Record<string, unknown>): Promise<SyncPage[]> {
-  const repo = String(config.repo ?? '').trim();
-  const branch = String(config.branch ?? 'main').trim() || 'main';
-  const maxFiles = Math.min(Number(config.maxFiles ?? 20) || 20, 25);
-
-  const treeRes = await fetch(
-    `https://api.github.com/repos/${repo}/git/trees/${encodeURIComponent(branch)}?recursive=1`,
-    {
-      headers: {
-        Accept: 'application/vnd.github+json',
-        'User-Agent': 'Knowly-Connector/1.0',
-      },
-      signal: AbortSignal.timeout(20000),
-    },
-  );
-  if (!treeRes.ok) {
-    throw new Error(`GitHub API returned HTTP ${treeRes.status} for ${repo}@${branch}`);
-  }
-
-  const treeData = (await treeRes.json()) as {
-    tree?: Array<{ path: string; type: string }>;
-  };
-
-  const candidates = (treeData.tree ?? [])
-    .filter(
-      (item) =>
-        item.type === 'blob' && /\.(md|mdx|txt)$/i.test(item.path),
-    )
-    .slice(0, maxFiles);
-
-  const pages: SyncPage[] = [];
-  for (const file of candidates) {
-    const rawUrl = `https://raw.githubusercontent.com/${repo}/${branch}/${file.path}`;
-    const fileRes = await fetch(rawUrl, { signal: AbortSignal.timeout(15000) });
-    if (!fileRes.ok) continue;
-    const text = (await fileRes.text()).trim();
-    if (!text) continue;
-    pages.push({
-      sourceUrl: `https://github.com/${repo}/blob/${branch}/${file.path}`,
-      title: `${repo}:${file.path}`,
-      markdown: text,
-    });
-  }
-
-  return pages;
 }
 
 /**
@@ -136,7 +90,7 @@ export function createConnectorSyncWorker(redisConnection: {
             max_pages: Number(cfg.maxPages ?? 10) || 10,
           });
         } else if (connector.type === ConnectorType.GITHUB) {
-          pages = await fetchGithubMarkdownFiles(cfg);
+          pages = await fetchGithubRepositoryFiles(cfg);
         } else if (connector.type === ConnectorType.NOTION) {
           pages = await callPythonExtractor(pythonServiceBaseUrl, 'extract-notion', {
             api_token: String(cfg.apiToken ?? ''),

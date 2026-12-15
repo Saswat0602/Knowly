@@ -313,7 +313,12 @@ export function useRagChat(onCitationsReceived?: (citations: RagCitationDTO[]) =
   );
 
   const resolveToolApproval = React.useCallback(
-    async (knowledgeBaseId: string, messageId: string, approved: boolean) => {
+    async (
+      knowledgeBaseId: string,
+      messageId: string,
+      approved: boolean,
+      feedback?: string,
+    ) => {
       const target = messages.find((m) => m.id === messageId);
       const pending = target?.pendingApproval;
       if (!pending || !knowledgeBaseId || isStreaming) return;
@@ -331,9 +336,11 @@ export function useRagChat(onCitationsReceived?: (citations: RagCitationDTO[]) =
         {
           knowledgeBaseId,
           threadId: pending.threadId,
+          approvalId: pending.approvalId,
           conversationId: pending.conversationId ?? activeConversationId,
           query: pending.query,
           approved,
+          ...(feedback?.trim() ? { feedback: feedback.trim() } : {}),
           llmConfig: attachableLlmConfig,
         },
         buildStreamCallbacks(knowledgeBaseId, messageId, pending.query),

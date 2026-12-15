@@ -74,5 +74,47 @@ describe('ConnectorsService', () => {
     });
     assert.equal(createdDrive.type, ConnectorType.GOOGLE_DRIVE);
   });
+
+  it('validates GITHUB contentMode, includePaths, and maxFiles cleanly', async () => {
+    const service = createService();
+
+    await assert.rejects(
+      () =>
+        service.create({
+          knowledgeBaseId: 'kb-1',
+          organizationId: 'org-1',
+          name: 'Invalid GitHub Mode',
+          type: ConnectorType.GITHUB,
+          config: { repo: 'vercel/next.js', contentMode: 'binaries' },
+        }),
+      (err: unknown) => err instanceof BadRequestException,
+    );
+
+    await assert.rejects(
+      () =>
+        service.create({
+          knowledgeBaseId: 'kb-1',
+          organizationId: 'org-1',
+          name: 'Traversal IncludePath',
+          type: ConnectorType.GITHUB,
+          config: { repo: 'vercel/next.js', includePaths: ['../secrets'] },
+        }),
+      (err: unknown) => err instanceof BadRequestException,
+    );
+
+    const createdGithub = await service.create({
+      knowledgeBaseId: 'kb-1',
+      organizationId: 'org-1',
+      name: 'Knowly Source Repo',
+      type: ConnectorType.GITHUB,
+      config: {
+        repo: 'knowly/core',
+        contentMode: 'all',
+        includePaths: ['src/', 'packages/'],
+        maxFiles: 60,
+      },
+    });
+    assert.equal(createdGithub.type, ConnectorType.GITHUB);
+  });
 });
 

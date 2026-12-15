@@ -431,9 +431,11 @@ export interface RagQueryRequestDTO {
 export interface RagResumeRequestDTO {
   knowledgeBaseId: string;
   threadId: string;
+  approvalId?: string;
   conversationId?: string;
   query: string;
   approved: boolean;
+  feedback?: string;
   editedArgs?: Record<string, unknown>;
   llmConfig?: UserLLMConfigDTO;
 }
@@ -468,6 +470,7 @@ export type RagStreamEvent =
   | {
       type: 'approval_required';
       threadId: string;
+      approvalId?: string;
       conversationId?: string;
       stepId: string;
       toolName: string;

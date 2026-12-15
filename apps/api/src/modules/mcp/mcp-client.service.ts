@@ -9,6 +9,19 @@ import { PrismaService } from '../prisma/prisma.service';
 import { assertSafeExternalUrlWithDns } from './mcp-url-guard';
 
 /**
+ * Classifies remote MCP tools as 'sensitive' when their name indicates a state-mutating
+ * operation (create/update/delete/write/send/execute/drop/patch/put/etc.), or 'safe' for reads.
+ */
+export function classifyMcpToolSensitivity(toolName: string): 'safe' | 'sensitive' {
+  const normalized = toolName.replace(/[^a-zA-Z0-9]+/g, ' ').trim();
+  return /\b(create|update|delete|remove|write|post|send|execute|drop|patch|put|upsert|trigger|dispatch|approve|revoke|modify|insert)\b/i.test(
+    normalized,
+  )
+    ? 'sensitive'
+    : 'safe';
+}
+
+/**
  * Manages workspace external MCP server connections and wraps discovered remote tools
  * as AgentToolDefinition entries for AgentWorkflowService.
  */
@@ -202,11 +215,13 @@ export class McpClientService {
 
       for (const toolMeta of synced) {
         const safeName = `mcp_${prefix || 'ext'}__${toolMeta.name}`;
+        const sensitivity = classifyMcpToolSensitivity(toolMeta.name);
         tools.push({
           name: safeName,
           description: `[External MCP: ${conn.name}] ${toolMeta.description || toolMeta.name}`,
           parametersDescription: JSON.stringify(toolMeta.inputSchema ?? { type: 'object' }),
           parameterSchema: dynamicSchema,
+          sensitivity,
           requiresApproval: true,
           execute: async (rawArgs) => {
             try {

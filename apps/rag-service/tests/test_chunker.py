@@ -68,3 +68,44 @@ Additional deep dive paragraph about cross-encoder reranking and latency budgets
 
     # Ensure parent window captures surrounding context
     assert any(c.metadata.parent_content is not None for c in vector_chunks)
+
+
+def test_chunker_splits_oversized_code_files_at_function_boundaries_with_file_header():
+    code_doc = """[File: acme/knowly/src/auth/tokens.ts | Language: typescript]
+
+```typescript
+export function signWorkspaceToken(userId: string, orgId: string): string {
+  const payload = `${userId}:${orgId}:${Date.now()}`;
+  return Buffer.from(payload).toString('base64url');
+}
+
+export function verifyWorkspaceToken(rawToken: string): { userId: string; orgId: string } {
+  const decoded = Buffer.from(rawToken, 'base64url').toString('utf8');
+  const [userId, orgId] = decoded.split(':');
+  if (!userId || !orgId) throw new Error('Invalid workspace token');
+  return { userId, orgId };
+}
+
+export class TokenRotationManager {
+  rotateKey(previousId: string): string {
+    return `${previousId}-v2`;
+  }
+}
+```"""
+    chunker = TextChunker(chunk_size=280, chunk_overlap=20, parent_size=1200)
+    chunks = chunker.split(
+        code_doc,
+        "doc-code-1",
+        "kb-1",
+        document_title="acme/knowly:src/auth/tokens.ts",
+    )
+
+    assert len(chunks) >= 2
+    for chunk in chunks:
+        assert "[File: acme/knowly/src/auth/tokens.ts | Language: typescript]" in chunk.content
+        assert chunk.content.count("```") == 2
+
+    combined = "\n".join(c.content for c in chunks)
+    assert "signWorkspaceToken" in combined
+    assert "verifyWorkspaceToken" in combined
+    assert "TokenRotationManager" in combined

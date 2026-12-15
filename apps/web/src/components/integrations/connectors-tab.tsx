@@ -34,7 +34,7 @@ const CONNECTOR_LABELS: Record<
   [ConnectorType.GITHUB]: {
     label: 'GitHub Repo',
     placeholder: 'owner/repo (e.g. vercel/next.js)',
-    hint: 'Imports repository documentation and READMEs',
+    hint: 'Imports repository documentation, source code, or both',
   },
   [ConnectorType.NOTION]: {
     label: 'Notion Page / Database',
@@ -78,6 +78,9 @@ export function ConnectorsTab({
   const [target, setTarget] = React.useState('');
   const [cron, setCron] = React.useState('');
   const [secret, setSecret] = React.useState('');
+  const [githubMode, setGithubMode] = React.useState<'docs' | 'code' | 'all'>('docs');
+  const [githubBranch, setGithubBranch] = React.useState('main');
+  const [githubIncludePaths, setGithubIncludePaths] = React.useState('');
 
   const selectedKbLabel =
     kbs.find((k) => k.id === selectedKbId)?.name ?? 'Select Knowledge Base';
@@ -87,9 +90,20 @@ export function ConnectorsTab({
     e.preventDefault();
     if (!selectedKbId || !name.trim() || !target.trim()) return;
     const rawTarget = target.trim();
+    const parsedIncludePaths = githubIncludePaths
+      .split(',')
+      .map((p) => p.trim())
+      .filter(Boolean);
+
     const config: Record<string, unknown> =
       type === ConnectorType.GITHUB
-        ? { repo: rawTarget }
+        ? {
+            repo: rawTarget,
+            branch: githubBranch.trim() || 'main',
+            contentMode: githubMode,
+            ...(parsedIncludePaths.length > 0 ? { includePaths: parsedIncludePaths } : {}),
+            ...(secret.trim() ? { githubToken: secret.trim() } : {}),
+          }
         : type === ConnectorType.NOTION
           ? { pageId: rawTarget, ...(secret.trim() ? { accessToken: secret.trim() } : {}) }
           : type === ConnectorType.GOOGLE_DRIVE
@@ -178,13 +192,74 @@ export function ConnectorsTab({
           </div>
         </div>
 
+        {type === ConnectorType.GITHUB && (
+          <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
+            <div className="sm:col-span-4">
+              <Select
+                value={githubMode}
+                onValueChange={(v) => setGithubMode(v as 'docs' | 'code' | 'all')}
+              >
+                <SelectTrigger
+                  className="h-10 bg-[#090A0F] border-white/[0.08] text-xs text-zinc-100 rounded-lg"
+                  aria-label="GitHub content mode"
+                >
+                  <SelectValue>
+                    {githubMode === 'docs'
+                      ? 'Docs Only (.md, .mdx, .txt)'
+                      : githubMode === 'code'
+                        ? 'Source Code Only'
+                        : 'Docs + Source Code'}
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectContent className="bg-[#151823] border-white/[0.08] text-zinc-100">
+                  <SelectItem value="docs" className="text-xs">
+                    Docs Only (.md, .mdx, .txt)
+                  </SelectItem>
+                  <SelectItem value="code" className="text-xs">
+                    Source Code Only
+                  </SelectItem>
+                  <SelectItem value="all" className="text-xs">
+                    Docs + Source Code
+                  </SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="sm:col-span-3">
+              <Input
+                id="github-branch"
+                type="text"
+                placeholder="Branch (e.g. main)"
+                value={githubBranch}
+                onChange={(e) => setGithubBranch(e.target.value)}
+                className="h-10 bg-[#090A0F] border-white/[0.08] text-xs font-mono"
+              />
+            </div>
+            <div className="sm:col-span-5">
+              <Input
+                id="github-include-paths"
+                type="text"
+                placeholder="Optional include paths (e.g. src/, packages/)"
+                value={githubIncludePaths}
+                onChange={(e) => setGithubIncludePaths(e.target.value)}
+                className="h-10 bg-[#090A0F] border-white/[0.08] text-xs font-mono"
+              />
+            </div>
+          </div>
+        )}
+
         <div className="flex flex-wrap sm:flex-nowrap items-center gap-3">
-          {(type === ConnectorType.NOTION || type === ConnectorType.GOOGLE_DRIVE) && (
+          {(type === ConnectorType.NOTION ||
+            type === ConnectorType.GOOGLE_DRIVE ||
+            type === ConnectorType.GITHUB) && (
             <div className="w-full sm:w-64">
               <PasswordInput
                 id="connector-token"
                 autoComplete="off"
-                placeholder="Access token (optional override)"
+                placeholder={
+                  type === ConnectorType.GITHUB
+                    ? 'GitHub token (optional private repo)'
+                    : 'Access token (optional override)'
+                }
                 value={secret}
                 onChange={(e) => setSecret(e.target.value)}
                 className="h-10 bg-[#090A0F] border-white/[0.08] text-xs font-mono"

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import {
   AgentStepDTO,
   AgentStepStatus,
@@ -22,7 +23,37 @@ import {
   AgentToolObservation,
   EvidenceGradeDecision,
   evidenceGradeDecisionSchema,
+  ToolIdempotencyGuard,
 } from './agent.types.js';
+
+function canonicalizeValue(value: unknown): unknown {
+  if (Array.isArray(value)) {
+    return value.map((item) => canonicalizeValue(item));
+  }
+  if (value && typeof value === 'object') {
+    const sorted: Record<string, unknown> = {};
+    for (const key of Object.keys(value as Record<string, unknown>).sort()) {
+      const entry = (value as Record<string, unknown>)[key];
+      if (entry !== undefined) {
+        sorted[key] = canonicalizeValue(entry);
+      }
+    }
+    return sorted;
+  }
+  return value;
+}
+
+/**
+ * Computes a deterministic SHA-256 digest of tool name and recursively key-sorted JSON arguments
+ * to enforce side-effect idempotency and audit traceability across retries/resumes.
+ */
+export function computeToolArgumentsHash(
+  toolName: string,
+  args: Record<string, unknown>,
+): string {
+  const canonicalPayload = JSON.stringify(canonicalizeValue(args));
+  return createHash('sha256').update(`${toolName}:${canonicalPayload}`).digest('hex');
+}
 
 export interface RecordedToolCall {
   toolName: string;
@@ -212,6 +243,10 @@ export async function executeSingleToolCall(
   observations: AgentToolObservation[],
   emitStep: StepEmitter,
   existingPendingStepId?: string,
+  idempotencyContext?: {
+    threadId: string;
+    guard: ToolIdempotencyGuard;
+  },
 ): Promise<void> {
   const tool = toolMap.get(call.toolName);
   const start = Date.now();
@@ -232,9 +267,56 @@ export async function executeSingleToolCall(
     return;
   }
 
+  const requiresIdempotency = Boolean(
+    idempotencyContext && (tool.requiresApproval || tool.sensitivity === 'sensitive'),
+  );
+  let argumentsHash: string | undefined;
+
   try {
     const parsedArgs = tool.parameterSchema.parse(call.args);
+
+    if (requiresIdempotency && idempotencyContext) {
+      argumentsHash = computeToolArgumentsHash(call.toolName, parsedArgs);
+      const check = await idempotencyContext.guard.checkOrReserve({
+        threadId: idempotencyContext.threadId,
+        stepId: pending.id,
+        toolName: call.toolName,
+        args: parsedArgs,
+        argumentsHash,
+      });
+
+      if (check.skip) {
+        const cachedSummary =
+          check.cachedSummary || `Skipped duplicate execution of ${call.toolName} (already completed).`;
+        observations.push({
+          toolName: call.toolName,
+          args: parsedArgs,
+          summary: cachedSummary,
+        });
+        emitStep(pending.id, 'tool_call', `Reused receipt for ${call.toolName}`, 'completed', {
+          stepNumber: pending.stepNumber,
+          toolName: call.toolName,
+          toolArgs: parsedArgs,
+          resultSummary: cachedSummary,
+          durationMs: Date.now() - start,
+        });
+        return;
+      }
+    }
+
     const output = await tool.execute(parsedArgs);
+
+    if (requiresIdempotency && idempotencyContext && argumentsHash) {
+      await idempotencyContext.guard.recordOutcome({
+        threadId: idempotencyContext.threadId,
+        stepId: pending.id,
+        toolName: call.toolName,
+        argumentsHash,
+        status: 'COMPLETED',
+        resultSummary: output.summary,
+        resultJson: output.data,
+      });
+    }
 
     mergeRetrievedChunks(chunkMap, output.chunks);
 
@@ -253,6 +335,18 @@ export async function executeSingleToolCall(
     });
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
+    if (requiresIdempotency && idempotencyContext && argumentsHash) {
+      await idempotencyContext.guard
+        .recordOutcome({
+          threadId: idempotencyContext.threadId,
+          stepId: pending.id,
+          toolName: call.toolName,
+          argumentsHash,
+          status: 'FAILED',
+          resultSummary: msg,
+        })
+        .catch(() => undefined);
+    }
     emitStep(pending.id, 'tool_call', `Tool failed: ${call.toolName}`, 'failed', {
       stepNumber: pending.stepNumber,
       toolName: call.toolName,

@@ -73,6 +73,35 @@ export class ConnectorsService {
       if (!/^[a-zA-Z0-9_.-]+\/[a-zA-Z0-9_.-]+$/.test(repo)) {
         throw new BadRequestException('GITHUB connector requires config.repo in "owner/repo" format');
       }
+      if (config.contentMode !== undefined) {
+        if (config.contentMode !== 'docs' && config.contentMode !== 'code' && config.contentMode !== 'all') {
+          throw new BadRequestException(
+            'GITHUB connector config.contentMode must be "docs", "code", or "all"',
+          );
+        }
+      }
+      if (config.includePaths !== undefined) {
+        if (
+          !Array.isArray(config.includePaths) ||
+          config.includePaths.some((p) => typeof p !== 'string' || p.includes('..'))
+        ) {
+          throw new BadRequestException(
+            'GITHUB connector config.includePaths must be an array of safe relative path prefixes',
+          );
+        }
+      }
+      if (config.maxFiles !== undefined) {
+        const maxFiles = Number(config.maxFiles);
+        if (!Number.isInteger(maxFiles) || maxFiles < 1 || maxFiles > 100) {
+          throw new BadRequestException('GITHUB connector config.maxFiles must be an integer between 1 and 100');
+        }
+      }
+      if (config.githubToken !== undefined) {
+        const token = typeof config.githubToken === 'string' ? config.githubToken.trim() : '';
+        if (token.length < 10) {
+          throw new BadRequestException('GITHUB connector config.githubToken must be a valid token');
+        }
+      }
       return;
     }
 

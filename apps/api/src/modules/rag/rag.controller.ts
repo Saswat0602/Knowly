@@ -119,7 +119,12 @@ export class RagController {
     @Res() res: Response,
     @Workspace() workspace: WorkspaceContext,
   ) {
-    const stream = this.agentWorkflow.streamResume(dto, workspace.organizationId, workspace.role);
+    const stream = this.agentWorkflow.streamResume(
+      dto,
+      workspace.organizationId,
+      workspace.role,
+      workspace.userId,
+    );
     await this.pipeSseStream(res, stream, 'resumeQuery');
   }
 

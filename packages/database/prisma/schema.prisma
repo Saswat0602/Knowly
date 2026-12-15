@@ -22,6 +22,8 @@ model Organization {
   evaluationRuns EvaluationRun[]
   providerConfig WorkspaceProviderConfig?
   auditLogs      AuditLog[]
+  agentApprovals AgentApproval[]
+  actionReceipts AgentActionReceipt[]
   createdAt      DateTime              @default(now()) @map("created_at")
   updatedAt      DateTime              @updatedAt @map("updated_at")
 
@@ -267,5 +269,45 @@ model AuditLog {
 
   @@index([organizationId, createdAt])
   @@map("audit_logs")
+}
+
+model AgentApproval {
+  id              String       @id @default(uuid())
+  organizationId  String       @map("organization_id")
+  organization    Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  conversationId  String?      @map("conversation_id")
+  threadId        String       @map("thread_id")
+  stepId          String       @map("step_id")
+  toolName        String       @map("tool_name")
+  argumentsJson   Json         @map("arguments_json")
+  argumentsHash   String       @map("arguments_hash")
+  rationale       String?
+  status          String       @default("PENDING")
+  userFeedback    String?      @map("user_feedback")
+  decidedByUserId String?      @map("decided_by_user_id")
+  createdAt       DateTime     @default(now()) @map("created_at")
+  decidedAt       DateTime?    @map("decided_at")
+
+  @@index([organizationId, threadId, status])
+  @@map("agent_approvals")
+}
+
+model AgentActionReceipt {
+  id             String       @id @default(uuid())
+  organizationId String       @map("organization_id")
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  threadId       String       @map("thread_id")
+  idempotencyKey String       @unique @map("idempotency_key")
+  toolName       String       @map("tool_name")
+  argumentsHash  String       @map("arguments_hash")
+  status         String       @default("IN_FLIGHT")
+  resultSummary  String?      @db.Text @map("result_summary")
+  resultJson     Json?        @map("result_json")
+  executedAt     DateTime     @default(now()) @map("executed_at")
+  updatedAt      DateTime     @updatedAt @map("updated_at")
+
+  @@index([organizationId, argumentsHash])
+  @@index([threadId])
+  @@map("agent_action_receipts")
 }
 

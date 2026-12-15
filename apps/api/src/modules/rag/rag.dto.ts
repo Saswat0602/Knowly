@@ -10,6 +10,7 @@ import {
   Min,
   Max,
   MinLength,
+  MaxLength,
   ValidateNested,
   IsIn,
   IsObject,
@@ -231,6 +232,10 @@ export class RagResumeDto {
 
   @IsOptional()
   @IsUUID('4')
+  approvalId?: string;
+
+  @IsOptional()
+  @IsUUID('4')
   conversationId?: string;
 
   @IsString()
@@ -240,6 +245,11 @@ export class RagResumeDto {
   @Type(() => Boolean)
   @IsBoolean()
   approved!: boolean;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  feedback?: string;
 
   @IsOptional()
   @IsObject()

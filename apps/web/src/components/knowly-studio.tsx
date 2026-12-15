@@ -341,8 +341,8 @@ export function KnowlyStudio({ initialKbs, initialSelectedKbId }: KnowlyStudioPr
           onClearDocScope={clearDocScope}
           onOpenSettings={() => setShowSettingsModal(true)}
           onSendQuery={(q) => sendQuery(selectedKbId, q, scopedDocIds)}
-          onResolveApproval={(messageId, approved) =>
-            resolveToolApproval(selectedKbId, messageId, approved)
+          onResolveApproval={(messageId, approved, feedback) =>
+            resolveToolApproval(selectedKbId, messageId, approved, feedback)
           }
           onSelectCitation={handleSelectCitation}
         />

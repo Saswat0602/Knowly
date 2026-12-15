@@ -18,6 +18,7 @@ export interface RagStreamCallbacks {
   onAgentStep?: (step: AgentStepDTO) => void;
   onApprovalRequired?: (approval: {
     threadId: string;
+    approvalId?: string;
     conversationId?: string;
     stepId: string;
     toolName: string;

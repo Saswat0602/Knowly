@@ -10,6 +10,7 @@ import {
 
 export interface PendingToolApprovalUI {
   threadId: string;
+  approvalId?: string;
   conversationId?: string;
   stepId: string;
   toolName: string;

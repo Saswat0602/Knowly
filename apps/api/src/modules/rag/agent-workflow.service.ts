@@ -1,22 +1,28 @@
 import {
   BadGatewayException,
+  ForbiddenException,
   HttpException,
   Injectable,
   Logger,
+  NotFoundException,
   OnModuleDestroy,
   Optional,
 } from '@nestjs/common';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
+import { Prisma } from '@knowly/database';
 import {
   AgentWorkflowResult,
   AgentWorkflowRunner,
   BaseCheckpointSaver,
+  computeToolArgumentsHash,
   evaluateGroundedResponse,
   ILLMProvider,
   LangGraphExecutionOutcome,
   LangGraphWorkflowRunner,
   MemorySaver,
+  PendingToolApproval,
   TokenUsage,
+  ToolIdempotencyGuard,
 } from '@knowly/ai-core';
 import { PostgresSaver } from '@langchain/langgraph-checkpoint-postgres';
 import { Pool } from 'pg';
@@ -153,6 +159,138 @@ export class AgentWorkflowService implements OnModuleDestroy {
     return [...baseTools, ...externalTools];
   }
 
+  private async persistPendingApproval(params: {
+    organizationId?: string;
+    conversationId?: string;
+    threadId: string;
+    approval: PendingToolApproval;
+  }): Promise<string | undefined> {
+    if (!params.organizationId || !this.prisma.agentApproval) {
+      return undefined;
+    }
+
+    const argumentsHash = computeToolArgumentsHash(
+      params.approval.toolName,
+      params.approval.toolArgs,
+    );
+    const created = await this.prisma.agentApproval.create({
+      data: {
+        organizationId: params.organizationId,
+        conversationId: params.conversationId,
+        threadId: params.threadId,
+        stepId: params.approval.stepId,
+        toolName: params.approval.toolName,
+        argumentsJson: params.approval.toolArgs as Prisma.InputJsonValue,
+        argumentsHash,
+        rationale: params.approval.rationale,
+        status: 'PENDING',
+      },
+      select: { id: true },
+    });
+    return created.id;
+  }
+
+  private async resolveApprovalRecord(
+    dto: RagResumeDto,
+    organizationId?: string,
+    userId?: string,
+  ): Promise<void> {
+    if (!dto.approvalId || !this.prisma.agentApproval) {
+      return;
+    }
+
+    const existing = await this.prisma.agentApproval.findUnique({
+      where: { id: dto.approvalId },
+      select: { id: true, organizationId: true },
+    });
+    if (!existing) {
+      throw new NotFoundException(`Agent approval "${dto.approvalId}" not found`);
+    }
+    if (organizationId && existing.organizationId !== organizationId) {
+      throw new ForbiddenException('Cannot resolve an approval owned by another workspace');
+    }
+
+    await this.prisma.agentApproval.update({
+      where: { id: existing.id },
+      data: {
+        status: dto.approved ? 'APPROVED' : 'REJECTED',
+        userFeedback: dto.feedback?.trim() || null,
+        decidedByUserId: userId ?? null,
+        decidedAt: new Date(),
+      },
+    });
+  }
+
+  private buildIdempotencyGuard(organizationId?: string): ToolIdempotencyGuard | undefined {
+    if (!organizationId || !this.prisma.agentActionReceipt) {
+      return undefined;
+    }
+
+    return {
+      checkOrReserve: async ({ threadId, toolName, argumentsHash }) => {
+        const idempotencyKey = createHash('sha256')
+          .update(`${organizationId}:${threadId}:${argumentsHash}`)
+          .digest('hex');
+
+        const existing = await this.prisma.agentActionReceipt.findUnique({
+          where: { idempotencyKey },
+          select: { status: true, resultSummary: true },
+        });
+        if (existing?.status === 'COMPLETED') {
+          return {
+            skip: true,
+            cachedSummary: existing.resultSummary ?? undefined,
+          };
+        }
+
+        await this.prisma.agentActionReceipt.upsert({
+          where: { idempotencyKey },
+          update: { status: 'IN_FLIGHT', executedAt: new Date() },
+          create: {
+            organizationId,
+            threadId,
+            idempotencyKey,
+            toolName,
+            argumentsHash,
+            status: 'IN_FLIGHT',
+          },
+        });
+        return { skip: false };
+      },
+      recordOutcome: async ({
+        threadId,
+        toolName,
+        argumentsHash,
+        status,
+        resultSummary,
+        resultJson,
+      }) => {
+        const idempotencyKey = createHash('sha256')
+          .update(`${organizationId}:${threadId}:${argumentsHash}`)
+          .digest('hex');
+
+        await this.prisma.agentActionReceipt.upsert({
+          where: { idempotencyKey },
+          update: {
+            status,
+            resultSummary,
+            resultJson: resultJson ? (resultJson as Prisma.InputJsonValue) : undefined,
+          },
+          create: {
+            organizationId,
+            threadId,
+            idempotencyKey,
+            toolName,
+            argumentsHash,
+            status,
+            resultSummary,
+            resultJson: resultJson ? (resultJson as Prisma.InputJsonValue) : undefined,
+          },
+        });
+      },
+    };
+  }
+
   async executeQuery(
     dto: RagQueryDto,
     organizationId?: string,
@@ -182,6 +320,7 @@ export class AgentWorkflowService implements OnModuleDestroy {
       const checkpointer = await this.getCheckpointer();
       const lgRunner = new LangGraphWorkflowRunner(provider);
       const threadId = conversationId || `lg_${randomUUID()}`;
+      const idempotencyGuard = this.buildIdempotencyGuard(organizationId);
       const outcome = await lgRunner.runOrInterrupt(
         {
           query: dto.query,
@@ -191,10 +330,16 @@ export class AgentWorkflowService implements OnModuleDestroy {
           maxSteps: dto.maxAgentSteps ?? 3,
           topK: dto.topK ?? 5,
         },
-        { threadId, checkpointer },
+        { threadId, checkpointer, idempotencyGuard },
       );
 
       if (outcome.interrupted) {
+        await this.persistPendingApproval({
+          organizationId,
+          conversationId,
+          threadId: outcome.threadId,
+          approval: outcome.approval,
+        });
         return {
           answer: `Awaiting approval to run external tool "${outcome.approval.toolName}". Use /api/v1/rag/query/resume with threadId "${outcome.threadId}".`,
           citations: [],
@@ -397,6 +542,7 @@ export class AgentWorkflowService implements OnModuleDestroy {
       const lgRunner = new LangGraphWorkflowRunner(provider);
       const threadId = conversationId || `lg_${randomUUID()}`;
 
+      const idempotencyGuard = this.buildIdempotencyGuard(organizationId);
       const lgPromise = lgRunner
         .runOrInterrupt(
           {
@@ -410,6 +556,7 @@ export class AgentWorkflowService implements OnModuleDestroy {
           {
             threadId,
             checkpointer,
+            idempotencyGuard,
             callbacks: {
               onStep: (step: AgentStepDTO) => {
                 queue.push({ type: 'agent_step', step });
@@ -435,9 +582,16 @@ export class AgentWorkflowService implements OnModuleDestroy {
       }
 
       if (outcome.interrupted) {
+        const approvalId = await this.persistPendingApproval({
+          organizationId,
+          conversationId,
+          threadId: outcome.threadId,
+          approval: outcome.approval,
+        });
         yield {
           type: 'approval_required',
           threadId: outcome.threadId,
+          approvalId,
           conversationId,
           stepId: outcome.approval.stepId,
           toolName: outcome.approval.toolName,
@@ -504,6 +658,7 @@ export class AgentWorkflowService implements OnModuleDestroy {
     dto: RagResumeDto,
     organizationId?: string,
     callerRole?: string,
+    userId?: string,
   ): AsyncIterable<RagStreamEvent> {
     const startTime = Date.now();
     let provider: ILLMProvider;
@@ -513,6 +668,7 @@ export class AgentWorkflowService implements OnModuleDestroy {
       const kb = await this.ragService.verifyKnowledgeBaseAccess(dto.knowledgeBaseId, organizationId);
       temperature = kb?.defaultTemperature ?? 0.2;
       provider = await this.ragService.resolveWorkspaceLLMProvider(dto.llmConfig, organizationId);
+      await this.resolveApprovalRecord(dto, organizationId, userId);
     } catch (prepErr) {
       yield {
         type: 'error',
@@ -529,15 +685,17 @@ export class AgentWorkflowService implements OnModuleDestroy {
     );
     const checkpointer = await this.getCheckpointer();
     const lgRunner = new LangGraphWorkflowRunner(provider);
+    const idempotencyGuard = this.buildIdempotencyGuard(organizationId);
     const queue = new AsyncEventQueue<RagStreamEvent>();
 
     const resumePromise = lgRunner
       .resume(
         dto.threadId,
-        { approved: dto.approved, editedArgs: dto.editedArgs },
+        { approved: dto.approved, editedArgs: dto.editedArgs, userFeedback: dto.feedback },
         {
           tools,
           checkpointer,
+          idempotencyGuard,
           callbacks: {
             onStep: (step: AgentStepDTO) => {
               queue.push({ type: 'agent_step', step });
@@ -563,9 +721,16 @@ export class AgentWorkflowService implements OnModuleDestroy {
     }
 
     if (outcome.interrupted) {
+      const approvalId = await this.persistPendingApproval({
+        organizationId,
+        conversationId: dto.conversationId,
+        threadId: outcome.threadId,
+        approval: outcome.approval,
+      });
       yield {
         type: 'approval_required',
         threadId: outcome.threadId,
+        approvalId,
         conversationId: dto.conversationId,
         stepId: outcome.approval.stepId,
         toolName: outcome.approval.toolName,

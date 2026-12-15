@@ -4,6 +4,10 @@ from typing import List, Optional
 from app.schemas.rag import ChunkItem, ChunkMetadata
 
 _HEADING_RE = re.compile(r"^(#{1,6})\s+(.+?)\s*$")
+_FILE_HEADER_RE = re.compile(r"^(\[File:\s*.+?\])$")
+_CODE_DECL_RE = re.compile(
+    r"^\s*(?:export\s+)?(?:default\s+)?(?:async\s+)?(?:def|class|function|interface|type|const|let|fn|func|pub\s+fn|impl|struct|@app\.|@router\.)\b"
+)
 
 
 @dataclass
@@ -11,6 +15,8 @@ class _StructuralBlock:
     text: str
     heading_path: List[str]
     atomic: bool = False
+    code_lang: Optional[str] = None
+    file_header: Optional[str] = None
 
 
 class TextChunker:
@@ -30,6 +36,7 @@ class TextChunker:
         lines = text.splitlines()
         blocks: List[_StructuralBlock] = []
         heading_stack: List[tuple[int, str]] = []
+        active_file_header: Optional[str] = None
         i = 0
 
         def current_headings() -> List[str]:
@@ -43,8 +50,16 @@ class TextChunker:
                 i += 1
                 continue
 
-            # Fenced code block (atomic)
+            # Code file contextual header e.g. [File: org/repo/src/app.ts | Language: typescript]
+            file_header_match = _FILE_HEADER_RE.match(stripped)
+            if file_header_match:
+                active_file_header = file_header_match.group(1)
+                i += 1
+                continue
+
+            # Fenced code block (atomic when small, AST/declaration-split when oversized)
             if stripped.startswith("```"):
+                code_lang = stripped[3:].strip()
                 fence_lines = [line]
                 i += 1
                 while i < len(lines):
@@ -58,6 +73,8 @@ class TextChunker:
                         text="\n".join(fence_lines).strip(),
                         heading_path=current_headings(),
                         atomic=True,
+                        code_lang=code_lang,
+                        file_header=active_file_header,
                     )
                 )
                 continue
@@ -167,15 +184,82 @@ class TextChunker:
             windows.append(current_group)
         return windows
 
+    def _split_code_block(
+        self,
+        fenced_text: str,
+        code_lang: Optional[str],
+        file_header: Optional[str],
+    ) -> List[str]:
+        lines = fenced_text.splitlines()
+        body_lines = lines[1:-1] if len(lines) >= 2 and lines[0].strip().startswith("```") else lines
+        if lines and lines[-1].strip().startswith("```"):
+            pass
+        elif len(lines) >= 1 and lines[0].strip().startswith("```"):
+            body_lines = lines[1:]
+
+        lang = code_lang or ""
+        header_prefix = f"{file_header}\n" if file_header else ""
+        fence_open = f"```{lang}"
+        wrapper_overhead = len(header_prefix) + len(fence_open) + len("```") + 4
+        target_budget = max(120, self.chunk_size - wrapper_overhead)
+
+        sections: List[str] = []
+        current_section: List[str] = []
+        for raw_line in body_lines:
+            if current_section and _CODE_DECL_RE.match(raw_line):
+                sections.append("\n".join(current_section).strip("\n"))
+                current_section = [raw_line]
+            else:
+                current_section.append(raw_line)
+        if current_section:
+            sections.append("\n".join(current_section).strip("\n"))
+
+        packed_bodies: List[str] = []
+        buf = ""
+        for sec in sections:
+            if not sec.strip():
+                continue
+            if len(sec) > target_budget:
+                if buf:
+                    packed_bodies.append(buf)
+                    buf = ""
+                for sub_start in range(0, len(sec), target_budget):
+                    sub_end = min(sub_start + target_budget, len(sec))
+                    if sub_end < len(sec):
+                        nl = sec.rfind("\n", sub_start, sub_end)
+                        if nl > sub_start:
+                            sub_end = nl
+                    part = sec[sub_start:sub_end].strip("\n")
+                    if part:
+                        packed_bodies.append(part)
+                continue
+
+            if buf and len(buf) + 2 + len(sec) > target_budget:
+                packed_bodies.append(buf)
+                buf = sec
+            else:
+                buf = f"{buf}\n\n{sec}" if buf else sec
+
+        if buf:
+            packed_bodies.append(buf)
+
+        if not packed_bodies:
+            return [f"{header_prefix}{fenced_text}"]
+
+        return [f"{header_prefix}{fence_open}\n{body}\n```" for body in packed_bodies]
+
     @staticmethod
     def _build_embedding_text(
         content: str,
         document_title: Optional[str],
         heading_path: List[str],
+        file_header: Optional[str] = None,
     ) -> str:
         context_parts: List[str] = []
         if document_title:
             context_parts.append(f"Document: {document_title}")
+        if file_header and file_header not in content:
+            context_parts.append(file_header.strip("[]"))
         if heading_path:
             context_parts.append(f"Section: {' > '.join(heading_path)}")
         if not context_parts:
@@ -206,24 +290,35 @@ class TextChunker:
         for window in parent_windows:
             parent_text = "\n\n".join(b.text for b in window).strip()
             heading_path = window[0].heading_path
+            window_file_header = next((b.file_header for b in window if b.file_header), None)
 
             # Pack child blocks up to chunk_size while keeping atomic tables/code intact
             child_buffers: List[str] = []
             buf = ""
             for block in window:
                 if block.atomic and len(block.text) <= max_atomic_size:
-                    if buf and len(buf) + 2 + len(block.text) > self.chunk_size:
+                    block_text = (
+                        f"{block.file_header}\n{block.text}"
+                        if block.file_header and block.file_header not in block.text
+                        else block.text
+                    )
+                    if buf and len(buf) + 2 + len(block_text) > self.chunk_size:
                         child_buffers.append(buf)
-                        buf = block.text
+                        buf = block_text
                     else:
-                        buf = f"{buf}\n\n{block.text}".strip() if buf else block.text
+                        buf = f"{buf}\n\n{block_text}".strip() if buf else block_text
                     continue
 
                 if len(block.text) > self.chunk_size:
                     if buf:
                         child_buffers.append(buf)
                         buf = ""
-                    child_buffers.extend(self._split_oversized_text(block.text))
+                    if block.code_lang is not None:
+                        child_buffers.extend(
+                            self._split_code_block(block.text, block.code_lang, block.file_header)
+                        )
+                    else:
+                        child_buffers.extend(self._split_oversized_text(block.text))
                     continue
 
                 if buf and len(buf) + 2 + len(block.text) > self.chunk_size:
@@ -241,7 +336,7 @@ class TextChunker:
                     ChunkItem(
                         content=child_text,
                         embedding_text=self._build_embedding_text(
-                            child_text, document_title, heading_path
+                            child_text, document_title, heading_path, window_file_header
                         ),
                         metadata=ChunkMetadata(
                             chunk_index=current_idx,

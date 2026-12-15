@@ -16,6 +16,7 @@ import {
   RagCitationDTO,
 } from '@knowly/shared';
 import { ChatMessage, ILLMProvider } from '../interfaces/llm.interface.js';
+import { wrapUntrustedToolData } from '../rag/citation-verifier.js';
 import { ContextBuilder } from '../rag/context.js';
 import { RetrievedChunk } from '../rag/retrieval.js';
 import {
@@ -37,6 +38,7 @@ import {
   LangGraphExecutionOutcome,
   PendingToolApproval,
   ToolApprovalResumeDecision,
+  ToolIdempotencyGuard,
 } from './agent.types.js';
 
 const AgentGraphState = Annotation.Root({
@@ -62,6 +64,7 @@ export interface LangGraphRunOptions {
   threadId: string;
   checkpointer?: BaseCheckpointSaver;
   callbacks?: AgentExecutionCallbacks;
+  idempotencyGuard?: ToolIdempotencyGuard;
 }
 
 /**
@@ -77,6 +80,7 @@ export class LangGraphWorkflowRunner {
     tools: AgentToolDefinition[],
     checkpointer: BaseCheckpointSaver,
     callbacks?: AgentExecutionCallbacks,
+    idempotencyContext?: { threadId: string; guard: ToolIdempotencyGuard },
   ) {
     const toolMap = new Map(tools.map((t) => [t.name, t]));
 
@@ -159,16 +163,24 @@ export class LangGraphWorkflowRunner {
           });
 
           if (!decision?.approved) {
+            const feedbackText = decision?.userFeedback?.trim()
+              ? ` Feedback: ${decision.userFeedback.trim()}`
+              : '';
             observations.push({
               toolName: call.toolName,
               args: call.args,
-              summary: 'Tool execution denied by user.',
+              summary: wrapUntrustedToolData(
+                `hitl:${call.toolName}:REJECTED_BY_USER`,
+                `Tool execution denied by user.${feedbackText}`,
+              ),
             });
             emitStep(approvalStep.id, 'tool_call', `Denied ${call.toolName}`, 'failed', {
               stepNumber: approvalStep.stepNumber,
               toolName: call.toolName,
               toolArgs: call.args,
-              resultSummary: 'Skipped at user request.',
+              resultSummary: decision?.userFeedback?.trim()
+                ? `Skipped at user request: ${decision.userFeedback.trim()}`
+                : 'Skipped at user request.',
             });
             continue;
           }
@@ -184,6 +196,7 @@ export class LangGraphWorkflowRunner {
             observations,
             emitStep,
             approvalStep.id,
+            idempotencyContext,
           );
         }
 
@@ -343,6 +356,9 @@ export class LangGraphWorkflowRunner {
       input.tools,
       checkpointer,
       options.callbacks ?? input.callbacks,
+      options.idempotencyGuard
+        ? { threadId: options.threadId, guard: options.idempotencyGuard }
+        : undefined,
     );
 
     const maxSteps = Math.min(Math.max(input.maxSteps ?? 3, 1), 6);
@@ -376,12 +392,16 @@ export class LangGraphWorkflowRunner {
       tools: AgentToolDefinition[];
       checkpointer: BaseCheckpointSaver;
       callbacks?: AgentExecutionCallbacks;
+      idempotencyGuard?: ToolIdempotencyGuard;
     },
   ): Promise<LangGraphExecutionOutcome> {
     const compiled = this.buildCompiledGraph(
       context.tools,
       context.checkpointer,
       context.callbacks,
+      context.idempotencyGuard
+        ? { threadId, guard: context.idempotencyGuard }
+        : undefined,
     );
     const result = (await compiled.invoke(new Command({ resume: decision }), {
       configurable: { thread_id: threadId },

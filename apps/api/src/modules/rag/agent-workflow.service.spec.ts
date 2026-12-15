@@ -132,5 +132,80 @@ describe('AgentWorkflowService', () => {
       }
     }
   });
+
+  it('persists AgentApproval on interrupt and rejects cross-workspace approval resolution', async () => {
+    const prevDbUrl = process.env.DATABASE_URL;
+    delete process.env.DATABASE_URL;
+
+    try {
+      const updatedApprovals: Array<Record<string, unknown>> = [];
+      const mockPrisma = {
+        document: { findMany: async () => [] },
+        mcpServerConnection: {
+          findMany: async () => [],
+        },
+        agentApproval: {
+          create: async ({ data }: { data: Record<string, unknown> }) => ({
+            id: '11111111-1111-4111-8111-111111111111',
+            ...data,
+          }),
+          findUnique: async ({ where }: { where: { id: string } }) =>
+            where.id === '11111111-1111-4111-8111-111111111111'
+              ? { id: where.id, organizationId: 'org-1' }
+              : null,
+          update: async ({ data }: { data: Record<string, unknown> }) => {
+            updatedApprovals.push(data);
+            return data;
+          },
+        },
+        agentActionReceipt: {
+          findUnique: async () => null,
+          upsert: async () => ({}),
+        },
+      } as unknown as PrismaService;
+
+      const mockRagService = {
+        verifyKnowledgeBaseAccess: async () => ({
+          id: 'kb-1',
+          defaultTemperature: 0.2,
+          systemPrompt: null,
+        }),
+        resolveWorkspaceLLMProvider: async () => new MockAIProvider(),
+        retrieveChunks: async () => [],
+        formatProviderError: (provider: string, err: unknown) => `${provider}: ${String(err)}`,
+      } as unknown as RagService;
+
+      const mockConversations = {
+        resolveOrCreate: async () => ({ conversationId: 'conv-hitl-1', history: [] }),
+        appendTurn: async () => undefined,
+      } as unknown as ConversationService;
+
+      const service = new AgentWorkflowService(mockPrisma, mockRagService, mockConversations);
+
+      const errorEvents: Array<Record<string, unknown>> = [];
+      for await (const ev of service.streamResume(
+        {
+          knowledgeBaseId: 'kb-1',
+          threadId: 'conv-hitl-1',
+          approvalId: '11111111-1111-4111-8111-111111111111',
+          query: 'Run sensitive tool',
+          approved: false,
+          feedback: 'Denied from wrong workspace',
+        },
+        'org-attacker',
+        'OWNER',
+        'user-attacker',
+      )) {
+        errorEvents.push(ev as unknown as Record<string, unknown>);
+      }
+      assert.equal(errorEvents[0]?.type, 'error');
+      assert.match(String(errorEvents[0]?.message), /another workspace/i);
+      assert.equal(updatedApprovals.length, 0);
+    } finally {
+      if (prevDbUrl !== undefined) {
+        process.env.DATABASE_URL = prevDbUrl;
+      }
+    }
+  });
 });
 

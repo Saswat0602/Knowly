@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { MemorySaver } from '@langchain/langgraph';
 import { MockAIProvider } from '../providers/mock.provider.js';
 import { LangGraphWorkflowRunner } from './langgraph-runner.js';
+import { computeToolArgumentsHash } from './agent-helpers.js';
 import { AgentToolDefinition } from './agent.types.js';
 
 describe('LangGraphWorkflowRunner', () => {
@@ -158,13 +159,67 @@ describe('LangGraphWorkflowRunner', () => {
 
     const resumed2 = await runner.resume(
       'thread-hitl-deny',
-      { approved: false },
+      { approved: false, userFeedback: 'Use read-only summary instead' },
       { tools, checkpointer },
     );
     assert.equal(resumed2.interrupted, false);
     assert.equal(externalCallCount, 1);
     assert.ok(
-      resumed2.workflow.observations.some((o) => o.summary.includes('denied by user')),
+      resumed2.workflow.observations.some(
+        (o) =>
+          o.summary.includes('denied by user') &&
+          o.summary.includes('Use read-only summary instead'),
+      ),
     );
+
+    const hashA = computeToolArgumentsHash('mcp_jira_create_issue', { b: 2, a: 1 });
+    const hashB = computeToolArgumentsHash('mcp_jira_create_issue', { a: 1, b: 2 });
+    assert.equal(hashA, hashB);
+
+    const completedReceipts = new Map<string, string>();
+    const idempotencyGuard = {
+      checkOrReserve: async ({ argumentsHash }: { argumentsHash: string }) => {
+        const cached = completedReceipts.get(argumentsHash);
+        return cached ? { skip: true, cachedSummary: cached } : { skip: false };
+      },
+      recordOutcome: async ({
+        argumentsHash,
+        status,
+        resultSummary,
+      }: {
+        argumentsHash: string;
+        status: 'COMPLETED' | 'FAILED';
+        resultSummary: string;
+      }) => {
+        if (status === 'COMPLETED') {
+          completedReceipts.set(argumentsHash, resultSummary);
+        }
+      },
+    };
+
+    const paused3 = await runner.runOrInterrupt(
+      { query: 'Check deploy steps and file ticket', history: [], tools, maxSteps: 2 },
+      { threadId: 'thread-hitl-idem-1', checkpointer, idempotencyGuard },
+    );
+    assert.equal(paused3.interrupted, true);
+    await runner.resume(
+      'thread-hitl-idem-1',
+      { approved: true },
+      { tools, checkpointer, idempotencyGuard },
+    );
+    assert.equal(externalCallCount, 2);
+
+    const paused4 = await runner.runOrInterrupt(
+      { query: 'Check deploy steps and file ticket', history: [], tools, maxSteps: 2 },
+      { threadId: 'thread-hitl-idem-2', checkpointer, idempotencyGuard },
+    );
+    assert.equal(paused4.interrupted, true);
+    const resumed4 = await runner.resume(
+      'thread-hitl-idem-2',
+      { approved: true },
+      { tools, checkpointer, idempotencyGuard },
+    );
+    assert.equal(resumed4.interrupted, false);
+    assert.equal(externalCallCount, 2);
   });
 });

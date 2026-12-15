@@ -18,6 +18,7 @@ export interface AgentToolDefinition {
   description: string;
   parametersDescription: string;
   parameterSchema: z.ZodType<Record<string, unknown>>;
+  sensitivity?: 'safe' | 'sensitive';
   requiresApproval?: boolean;
   execute: (args: Record<string, unknown>) => Promise<AgentToolExecutionResult>;
 }
@@ -32,6 +33,31 @@ export interface PendingToolApproval {
 export interface ToolApprovalResumeDecision {
   approved: boolean;
   editedArgs?: Record<string, unknown>;
+  userFeedback?: string;
+}
+
+export interface ToolIdempotencyCheckResult {
+  skip: boolean;
+  cachedSummary?: string;
+}
+
+export interface ToolIdempotencyGuard {
+  checkOrReserve(params: {
+    threadId: string;
+    stepId: string;
+    toolName: string;
+    args: Record<string, unknown>;
+    argumentsHash: string;
+  }): Promise<ToolIdempotencyCheckResult>;
+  recordOutcome(params: {
+    threadId: string;
+    stepId: string;
+    toolName: string;
+    argumentsHash: string;
+    status: 'COMPLETED' | 'FAILED';
+    resultSummary: string;
+    resultJson?: Record<string, unknown>;
+  }): Promise<void>;
 }
 
 export const agentToolCallSchema = z.object({

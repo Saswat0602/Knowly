@@ -56,7 +56,11 @@ interface RagChatPanelProps {
   onClearDocScope: () => void;
   onOpenSettings: () => void;
   onSendQuery: (query: string) => Promise<void>;
-  onResolveApproval: (messageId: string, approved: boolean) => Promise<void>;
+  onResolveApproval: (
+    messageId: string,
+    approved: boolean,
+    feedback?: string,
+  ) => Promise<void>;
   onSelectCitation: (citation: RagCitationDTO) => void;
 }
 
@@ -215,8 +219,8 @@ export function RagChatPanel({
                             isStreaming={msg.isStreaming}
                             latencyMs={msg.latencyMs}
                             pendingApproval={msg.pendingApproval}
-                            onResolveApproval={(approved) =>
-                              void onResolveApproval(msg.id, approved)
+                            onResolveApproval={(approved, feedback) =>
+                              void onResolveApproval(msg.id, approved, feedback)
                             }
                           />
 
