@@ -1,5 +1,6 @@
 import {
   AgentStepDTO,
+  DeepResearchReportDTO,
   LLMProviderType,
   RagCitationDTO,
   RagExecutionMode,
@@ -28,6 +29,7 @@ export interface StudioChatMessage {
   rewrittenQuery?: string;
   citations?: RagCitationDTO[];
   agentSteps?: AgentStepDTO[];
+  researchReport?: DeepResearchReportDTO;
   pendingApproval?: PendingToolApprovalUI;
   groundednessScore?: number;
   latencyMs?: number;
@@ -147,6 +149,13 @@ export const AGENT_QUICK_PROMPTS = [
   'Explain ChromaDB and pgvector usage and calculate 384 * 4 bytes per vector',
   'Compare semantic vector search with full-text search and cross-encoder reranking',
   'List the workspace documents and summarize their architecture specifications',
+];
+
+export const DEEP_RESEARCH_QUICK_PROMPTS = [
+  'Conduct a comprehensive audit comparing ChromaDB and pgvector trade-offs across our docs',
+  'Investigate authentication, RBAC, and Key Vault encryption practices across workspace files',
+  'Synthesize our ingestion, chunking, and SSRF protection architecture with verification notes',
+  'Check for any conflicting specifications or latency assumptions across uploaded architecture docs',
 ];
 
 export function formatActiveModelDisplay(config: UserLLMConfigDTO): {

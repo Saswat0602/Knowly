@@ -17,6 +17,7 @@ import {
 } from 'oryn-ui/select';
 import {
   BookOpen,
+  Compass,
   Cpu,
   FolderOpen,
   MessageSquare,
@@ -82,11 +83,13 @@ export function KnowlyStudio({ initialKbs, initialSelectedKbId }: KnowlyStudioPr
     durableAgent,
     topK,
     enableHybrid,
+    enableWebSearch,
     llmConfig,
     setExecutionMode,
     setDurableAgent,
     setTopK,
     setEnableHybrid,
+    setEnableWebSearch,
     loadConversations,
     selectConversation,
     removeConversation,
@@ -257,7 +260,9 @@ export function KnowlyStudio({ initialKbs, initialSelectedKbId }: KnowlyStudioPr
         size="sm"
         value={executionMode}
         onValueChange={(val) => {
-          if (val === 'standard' || val === 'agent') setExecutionMode(val);
+          if (val === 'standard' || val === 'agent' || val === 'deep_research') {
+            setExecutionMode(val);
+          }
         }}
         aria-label="Execution mode"
         className="bg-white/[0.04] border-0 p-1 gap-1"
@@ -284,6 +289,18 @@ export function KnowlyStudio({ initialKbs, initialSelectedKbId }: KnowlyStudioPr
         >
           <Cpu className="h-3.5 w-3.5" />
           <span>Agentic</span>
+        </ButtonGroupItem>
+        <ButtonGroupItem
+          value="deep_research"
+          className={cn(
+            'h-7 gap-1.5 px-3 rounded-md text-xs font-medium',
+            executionMode === 'deep_research'
+              ? 'bg-violet-500/20 text-violet-300'
+              : 'text-zinc-400 hover:text-zinc-200 hover:bg-transparent',
+          )}
+        >
+          <Compass className="h-3.5 w-3.5" />
+          <span>Deep Research</span>
         </ButtonGroupItem>
       </ButtonGroup>
 
@@ -333,11 +350,13 @@ export function KnowlyStudio({ initialKbs, initialSelectedKbId }: KnowlyStudioPr
           durableAgent={durableAgent}
           topK={topK}
           enableHybrid={enableHybrid}
+          enableWebSearch={enableWebSearch}
           llmConfig={llmConfig}
           activeCitation={activeCitation}
           onToggleDurableAgent={() => setDurableAgent(!durableAgent)}
           onChangeTopK={setTopK}
           onToggleHybrid={() => setEnableHybrid(!enableHybrid)}
+          onToggleWebSearch={() => setEnableWebSearch(!enableWebSearch)}
           onClearDocScope={clearDocScope}
           onOpenSettings={() => setShowSettingsModal(true)}
           onSendQuery={(q) => sendQuery(selectedKbId, q, scopedDocIds)}

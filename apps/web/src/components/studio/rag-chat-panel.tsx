@@ -22,6 +22,7 @@ import {
   ArrowRight,
   Bot,
   ChevronDown,
+  Globe,
   Send,
   Sparkles,
   User,
@@ -29,12 +30,14 @@ import {
 } from 'lucide-react';
 import {
   AGENT_QUICK_PROMPTS,
+  DEEP_RESEARCH_QUICK_PROMPTS,
   formatActiveModelDisplay,
   formatRecordedModelLabel,
   QUICK_PROMPTS,
   StudioChatMessage,
 } from './studio-config';
 import { AgentTracePanel } from './agent-trace-panel';
+import { DeepResearchReportCard } from './deep-research-report-card';
 import { KnowlyLogo } from './knowly-logo';
 import { MarkdownMessage, splitThinkingAndContent } from './markdown-message';
 
@@ -48,11 +51,13 @@ interface RagChatPanelProps {
   durableAgent: boolean;
   topK: number;
   enableHybrid: boolean;
+  enableWebSearch: boolean;
   llmConfig: UserLLMConfigDTO;
   activeCitation: RagCitationDTO | null;
   onToggleDurableAgent: () => void;
   onChangeTopK: (k: number) => void;
   onToggleHybrid: () => void;
+  onToggleWebSearch: () => void;
   onClearDocScope: () => void;
   onOpenSettings: () => void;
   onSendQuery: (query: string) => Promise<void>;
@@ -83,6 +88,8 @@ export function RagChatPanel({
   onToggleDurableAgent,
   onChangeTopK,
   onToggleHybrid,
+  enableWebSearch,
+  onToggleWebSearch,
   onClearDocScope,
   onOpenSettings,
   onSendQuery,
@@ -137,27 +144,38 @@ export function RagChatPanel({
               <div className="text-center space-y-3">
                 <KnowlyLogo className="h-11 w-11 mx-auto" />
                 <h2 className="text-xl sm:text-2xl font-semibold text-white tracking-tight">
-                  {executionMode === 'agent'
-                    ? 'Agentic Research Workspace'
-                    : activeKb
-                      ? `Ask ${activeKb.name}`
-                      : 'Ask your Knowledge Base'}
+                  {executionMode === 'deep_research'
+                    ? 'Deep Research Mode'
+                    : executionMode === 'agent'
+                      ? 'Agentic Research Workspace'
+                      : activeKb
+                        ? `Ask ${activeKb.name}`
+                        : 'Ask your Knowledge Base'}
                 </h2>
                 <p className="text-sm text-zinc-400 max-w-lg mx-auto leading-relaxed">
-                  {executionMode === 'agent'
-                    ? 'Plans multi-step tool workflows, grades evidence with Corrective RAG, and pauses for human approval on external MCP calls.'
-                    : 'Multi-turn hybrid retrieval with contextual query rewriting, neural cross-encoder reranking, and verified inline citations.'}
+                  {executionMode === 'deep_research'
+                    ? 'Runs multi-loop KB + optional live web investigation, flags cross-source contradictions, and deterministically verifies every finding.'
+                    : executionMode === 'agent'
+                      ? 'Plans multi-step tool workflows, grades evidence with Corrective RAG, and pauses for human approval on external MCP calls.'
+                      : 'Multi-turn hybrid retrieval with contextual query rewriting, neural cross-encoder reranking, and verified inline citations.'}
                 </p>
               </div>
 
               <div className="space-y-3">
                 <div className="text-xs font-medium text-zinc-500 text-center">
-                  {executionMode === 'agent'
-                    ? 'Try a multi-step agent workflow'
-                    : 'Try a suggested question'}
+                  {executionMode === 'deep_research'
+                    ? 'Try a deep research investigation'
+                    : executionMode === 'agent'
+                      ? 'Try a multi-step agent workflow'
+                      : 'Try a suggested question'}
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  {(executionMode === 'agent' ? AGENT_QUICK_PROMPTS : QUICK_PROMPTS).map(
+                  {(executionMode === 'deep_research'
+                    ? DEEP_RESEARCH_QUICK_PROMPTS
+                    : executionMode === 'agent'
+                      ? AGENT_QUICK_PROMPTS
+                      : QUICK_PROMPTS
+                  ).map(
                     (prompt, idx) => (
                       <Card
                         key={idx}
@@ -224,13 +242,17 @@ export function RagChatPanel({
                             }
                           />
 
-                          {parsed.answerText && (
-                            <MarkdownMessage
-                              content={parsed.answerText}
-                              citations={msg.citations}
-                              activeCitation={activeCitation}
-                              onSelectCitation={onSelectCitation}
-                            />
+                          {msg.researchReport ? (
+                            <DeepResearchReportCard report={msg.researchReport} />
+                          ) : (
+                            parsed.answerText && (
+                              <MarkdownMessage
+                                content={parsed.answerText}
+                                citations={msg.citations}
+                                activeCitation={activeCitation}
+                                onSelectCitation={onSelectCitation}
+                              />
+                            )
                           )}
 
                           {msg.isStreaming && (
@@ -272,15 +294,25 @@ export function RagChatPanel({
                                   {recordedModel}
                                 </Badge>
                               )}
-                              {(msg.executionMode === 'agent' ||
-                                (msg.agentSteps && msg.agentSteps.length > 0)) && (
+                              {msg.executionMode === 'deep_research' ? (
                                 <Badge
-                                  variant="success"
+                                  variant="secondary"
                                   size="sm"
-                                  className="px-2 py-0.5 rounded-md text-[11px] border-0 bg-emerald-500/12 text-emerald-300"
+                                  className="px-2 py-0.5 rounded-md text-[11px] border-0 bg-violet-500/15 text-violet-300"
                                 >
-                                  Agentic
+                                  Deep Research
                                 </Badge>
+                              ) : (
+                                (msg.executionMode === 'agent' ||
+                                  (msg.agentSteps && msg.agentSteps.length > 0)) && (
+                                  <Badge
+                                    variant="success"
+                                    size="sm"
+                                    className="px-2 py-0.5 rounded-md text-[11px] border-0 bg-emerald-500/12 text-emerald-300"
+                                  >
+                                    Agentic
+                                  </Badge>
+                                )
                               )}
                               {msg.cacheHit && (
                                 <Badge
@@ -435,6 +467,28 @@ export function RagChatPanel({
                     }
                   >
                     {durableAgent ? 'LangGraph HITL' : 'Stateless'}
+                  </Button>
+                )}
+
+                {executionMode === 'deep_research' && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="default"
+                    onClick={onToggleWebSearch}
+                    className={`h-9 px-3 text-xs font-medium gap-1.5 ${
+                      enableWebSearch
+                        ? 'bg-violet-500/15 text-violet-300 hover:bg-violet-500/20'
+                        : 'bg-white/[0.03] text-zinc-400 hover:text-zinc-200'
+                    }`}
+                    title={
+                      enableWebSearch
+                        ? 'Opt-in live web search enabled (requires TAVILY_API_KEY on API server)'
+                        : 'Restrict deep research strictly to indexed Knowledge Base sources'
+                    }
+                  >
+                    <Globe className="h-3.5 w-3.5" />
+                    <span>{enableWebSearch ? 'KB + Web' : 'KB Only'}</span>
                   </Button>
                 )}
 

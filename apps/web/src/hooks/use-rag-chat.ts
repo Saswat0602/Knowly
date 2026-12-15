@@ -40,6 +40,7 @@ export function useRagChat(onCitationsReceived?: (citations: RagCitationDTO[]) =
   const [durableAgent, setDurableAgent] = React.useState<boolean>(true);
   const [topK, setTopK] = React.useState<number>(5);
   const [enableHybrid, setEnableHybrid] = React.useState<boolean>(true);
+  const [enableWebSearch, setEnableWebSearch] = React.useState<boolean>(true);
   const [llmConfig, setLlmConfig] = React.useState<UserLLMConfigDTO>(DEFAULT_LLM_CONFIG);
 
   React.useEffect(() => {
@@ -84,6 +85,7 @@ export function useRagChat(onCitationsReceived?: (citations: RagCitationDTO[]) =
         rewrittenQuery: m.rewrittenQuery,
         citations: m.citations,
         agentSteps: m.agentSteps,
+        researchReport: m.researchReport,
         groundednessScore: m.groundednessScore,
         latencyMs: m.latencyMs,
         tokensUsed: m.tokensUsed,
@@ -178,6 +180,11 @@ export function useRagChat(onCitationsReceived?: (citations: RagCitationDTO[]) =
           }),
         );
       },
+      onResearchReport: (report) => {
+        setMessages((prev) =>
+          prev.map((msg) => (msg.id === botMsgId ? { ...msg, researchReport: report } : msg)),
+        );
+      },
       onApprovalRequired: (approval) => {
         setMessages((prev) =>
           prev.map((msg) =>
@@ -224,6 +231,7 @@ export function useRagChat(onCitationsReceived?: (citations: RagCitationDTO[]) =
                   estimatedCostUsd: meta?.estimatedCostUsd,
                   stageLatencies: meta?.stageLatencies,
                   cacheHit: meta?.cacheHit,
+                  researchReport: meta?.researchReport ?? msg.researchReport,
                   isStreaming: false,
                 }
               : msg,
@@ -275,7 +283,8 @@ export function useRagChat(onCitationsReceived?: (citations: RagCitationDTO[]) =
           role: 'assistant',
           content: '',
           executionMode,
-          agentSteps: executionMode === 'agent' ? [] : undefined,
+          agentSteps:
+            executionMode === 'agent' || executionMode === 'deep_research' ? [] : undefined,
           isStreaming: true,
         },
       ]);
@@ -292,6 +301,7 @@ export function useRagChat(onCitationsReceived?: (citations: RagCitationDTO[]) =
         enableHybrid,
         enableReranking: true,
         enableQueryRewrite: true,
+        ...(executionMode === 'deep_research' ? { enableWebSearch } : {}),
         conversationId: activeConversationId,
         persistConversation: true,
         ...(documentIds && documentIds.length > 0 ? { documentIds } : {}),
@@ -306,6 +316,7 @@ export function useRagChat(onCitationsReceived?: (citations: RagCitationDTO[]) =
       durableAgent,
       topK,
       enableHybrid,
+      enableWebSearch,
       activeConversationId,
       attachableLlmConfig,
       buildStreamCallbacks,
@@ -362,6 +373,8 @@ export function useRagChat(onCitationsReceived?: (citations: RagCitationDTO[]) =
     setTopK,
     enableHybrid,
     setEnableHybrid,
+    enableWebSearch,
+    setEnableWebSearch,
     llmConfig,
     setLlmConfig,
     loadConversations,

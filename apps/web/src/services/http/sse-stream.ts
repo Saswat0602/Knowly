@@ -1,5 +1,6 @@
 import type {
   AgentStepDTO,
+  DeepResearchReportDTO,
   RagCitationDTO,
   RagExecutionMode,
   RagStreamEvent,
@@ -16,6 +17,7 @@ export interface RagStreamCallbacks {
     modelUsed?: string;
   }) => void;
   onAgentStep?: (step: AgentStepDTO) => void;
+  onResearchReport?: (report: DeepResearchReportDTO) => void;
   onApprovalRequired?: (approval: {
     threadId: string;
     approvalId?: string;
@@ -38,6 +40,7 @@ export interface RagStreamCallbacks {
       estimatedCostUsd?: number;
       stageLatencies?: StageLatenciesDTO;
       cacheHit?: 'exact' | 'semantic';
+      researchReport?: DeepResearchReportDTO;
     },
   ) => void;
   onError: (err: string) => void;
@@ -78,6 +81,7 @@ export async function postSseStream(
   const dispatchEvent = (evt: RagStreamEvent) => {
     if (evt.type === 'meta') callbacks.onMeta?.(evt);
     else if (evt.type === 'agent_step') callbacks.onAgentStep?.(evt.step);
+    else if (evt.type === 'research_report') callbacks.onResearchReport?.(evt.report);
     else if (evt.type === 'approval_required') callbacks.onApprovalRequired?.(evt);
     else if (evt.type === 'token') callbacks.onToken(evt.token);
     else if (evt.type === 'citations') callbacks.onCitations(evt.citations);
