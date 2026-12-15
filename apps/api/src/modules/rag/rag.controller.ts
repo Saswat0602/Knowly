@@ -16,6 +16,7 @@ import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth } from '@nestjs/swagg
 import type { Response } from 'express';
 import { RagService } from './rag.service';
 import { AgentWorkflowService } from './agent-workflow.service';
+import { DeepResearchService } from './deep-research.service';
 import { ConversationService } from './conversation.service';
 import { RagQueryDto, RagResumeDto } from './rag.dto';
 import { WorkspaceAuthGuard, Workspace, WorkspaceContext } from '../auth/auth.guard';
@@ -31,6 +32,7 @@ export class RagController {
   constructor(
     private readonly ragService: RagService,
     private readonly agentWorkflow: AgentWorkflowService,
+    private readonly deepResearch: DeepResearchService,
     private readonly conversations: ConversationService,
   ) {}
 
@@ -38,13 +40,21 @@ export class RagController {
   @Throttle({ default: { limit: 20, ttl: 60000 } })
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
-    summary: 'Query Knowledge Base (Standard Multi-turn Hybrid RAG or Autonomous Agent)',
+    summary: 'Query Knowledge Base (Standard Hybrid RAG, Agentic CRAG, or Deep Research)',
   })
   @ApiResponse({
     status: 200,
-    description: 'Generated answer with strict source citations and optional agent step trace',
+    description: 'Generated answer with strict source citations, optional agent trace, or research report',
   })
   async query(@Body() dto: RagQueryDto, @Workspace() workspace: WorkspaceContext) {
+    if (dto.mode === 'deep_research') {
+      return this.deepResearch.executeQuery(
+        dto,
+        workspace.organizationId,
+        workspace.userId,
+        workspace.role,
+      );
+    }
     if (dto.mode === 'agent') {
       return this.agentWorkflow.executeQuery(
         dto,
@@ -91,19 +101,26 @@ export class RagController {
     @Workspace() workspace: WorkspaceContext,
   ) {
     const stream =
-      dto.mode === 'agent'
-        ? this.agentWorkflow.streamQuery(
+      dto.mode === 'deep_research'
+        ? this.deepResearch.streamQuery(
             dto,
             workspace.organizationId,
             workspace.userId,
             workspace.role,
           )
-        : this.ragService.streamQuery(
-            dto,
-            workspace.organizationId,
-            workspace.userId,
-            workspace.role,
-          );
+        : dto.mode === 'agent'
+          ? this.agentWorkflow.streamQuery(
+              dto,
+              workspace.organizationId,
+              workspace.userId,
+              workspace.role,
+            )
+          : this.ragService.streamQuery(
+              dto,
+              workspace.organizationId,
+              workspace.userId,
+              workspace.role,
+            );
 
     await this.pipeSseStream(res, stream, 'queryStream');
   }

@@ -139,6 +139,7 @@ model ChatMessage {
   rewrittenQuery    String?      @map("rewritten_query")
   citations         Json?
   agentSteps        Json?        @map("agent_steps")
+  researchReport    Json?        @map("research_report")
   groundednessScore Float?       @map("groundedness_score")
   latencyMs         Int?         @map("latency_ms")
   promptTokens      Int?         @map("prompt_tokens")

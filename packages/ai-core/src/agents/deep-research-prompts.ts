@@ -141,3 +141,4 @@ export function formatDeepResearchReporterPrompt(
 
   return `${persona}RESEARCH QUESTION:\n${query}\n\nFOCUS AREAS:\n${focusAreas.map((f) => `- ${f}`).join('\n')}\n\n${conflictHints}EVIDENCE COUNT: ${evidence.length}\n\nVERIFIED EVIDENCE SOURCES:\n${formatEvidenceBlocks(evidence, 18)}\n\nJSON REPORT:`;
 }
+

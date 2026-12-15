@@ -6,6 +6,7 @@ import {
   ConversationHistoryTurn,
   ConversationMessageDTO,
   DEFAULT_WORKSPACE_ORG_ID,
+  DeepResearchReportDTO,
   RagCitationDTO,
   RagExecutionMode,
   StageLatenciesDTO,
@@ -65,6 +66,9 @@ export class ConversationService {
       rewrittenQuery: m.rewrittenQuery ?? undefined,
       citations: (m.citations as unknown as RagCitationDTO[]) ?? undefined,
       agentSteps: (m.agentSteps as unknown as AgentStepDTO[]) ?? undefined,
+      researchReport:
+        ((m as { researchReport?: unknown }).researchReport as DeepResearchReportDTO | undefined) ??
+        undefined,
       groundednessScore: m.groundednessScore ?? undefined,
       latencyMs: m.latencyMs ?? undefined,
       tokensUsed:
@@ -182,6 +186,7 @@ export class ConversationService {
     assistantAnswer: string;
     citations: RagCitationDTO[];
     agentSteps?: AgentStepDTO[];
+    researchReport?: DeepResearchReportDTO;
     executionMode?: RagExecutionMode;
     modelUsed?: string;
     groundednessScore: number;
@@ -211,6 +216,9 @@ export class ConversationService {
           modelUsed: params.modelUsed ?? null,
           citations: params.citations as unknown as object,
           agentSteps: params.agentSteps ? (params.agentSteps as unknown as object) : undefined,
+          researchReport: params.researchReport
+            ? (params.researchReport as unknown as object)
+            : undefined,
           groundednessScore: params.groundednessScore,
           latencyMs: params.latencyMs,
           promptTokens: params.tokensUsed?.promptTokens ?? null,

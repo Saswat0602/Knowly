@@ -461,6 +461,7 @@ export interface RagQueryRequestDTO {
   enableHybrid?: boolean;
   enableReranking?: boolean;
   enableQueryRewrite?: boolean;
+  enableWebSearch?: boolean;
   conversationId?: string;
   persistConversation?: boolean;
   history?: ConversationHistoryTurn[];
@@ -532,6 +533,7 @@ export type RagStreamEvent =
       estimatedCostUsd?: number;
       stageLatencies?: StageLatenciesDTO;
       cacheHit?: 'exact' | 'semantic';
+      researchReport?: DeepResearchReportDTO;
     }
   | { type: 'error'; message: string };
 

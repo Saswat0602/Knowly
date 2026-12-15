@@ -178,6 +178,15 @@ export class RagQueryDto {
   enableQueryRewrite?: boolean = true;
 
   @ApiPropertyOptional({
+    description: 'Enable opt-in live web search when running mode=deep_research (requires TAVILY_API_KEY)',
+    default: true,
+  })
+  @IsOptional()
+  @Type(() => Boolean)
+  @IsBoolean()
+  enableWebSearch?: boolean = true;
+
+  @ApiPropertyOptional({
     description: 'Existing persisted conversation ID for multi-turn memory',
   })
   @IsOptional()
