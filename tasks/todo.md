@@ -1,385 +1,391 @@
-# Knowly Task Breakdown Checklist (Phases 6C–6E)
+# Knowly Microservices Decomposition Task Checklist
 
-> Master plan: [tasks/plan.md](file:///home/saswatranjanmohanty/Desktop/personal%20projects/ai-projects/Knowly/tasks/plan.md)
-> Baseline already completed: **Phases 6A & 6B**
+> Master blueprint: [microservices-migration-plan.md](file:///home/saswatranjanmohanty/.gemini/antigravity/brain/e50fd1e3-5b19-4bf1-ab0c-6bf934512b24/microservices-migration-plan.md)
+> Execution plan & dependency graph: [tasks/plan.md](file:///home/saswatranjanmohanty/Desktop/personal%20projects/ai-projects/Knowly/tasks/plan.md)
+> Previous completed Phases 6C–6E archive: [phases-6c-6e-todo.md](file:///home/saswatranjanmohanty/Desktop/personal%20projects/ai-projects/Knowly/tasks/archive/phases-6c-6e-todo.md)
 
 ---
 
-# Phase 6C: Personas, Widget, Evaluation/Analytics UI & LangGraph
+# Phase M1: Shared Contracts, Security & Event Bus
 
-## Task 6C-1: Per-KB Persona Prompt & Temperature Settings
-**Description:** Allow workspace members to configure a custom `systemPrompt` and `defaultTemperature` per Knowledge Base so RAG and Agent responses adapt to each KB's domain tone without editing code.
+## Task M1-1: Shared SSRF URL Guard & Internal Service DTOs (`@knowly/shared`)
+**Description:** Promote SSRF URL/DNS validation out of `apps/api/src/modules/mcp/` into `@knowly/shared` and define typed internal HTTP contracts for service-to-service calls so extracted services never import code from each other.
 **Acceptance criteria:**
-- [x] `KnowledgeBase` has optional `systemPrompt` (`@db.Text`) and `defaultTemperature` (`Float? @default(0.2)`) persisted via Prisma migration.
-- [x] `PATCH /api/v1/knowledge-bases/:id` updates persona fields and `RagService` / `AgentWorkflowService` prepend `kb.systemPrompt` when present.
-- [x] Studio KB settings form in `KnowledgeSidebar` lets users edit & save persona prompt + temperature.
+- [x] `packages/shared/src/security/url-guard.ts` exports `assertSafeExternalUrl`, `assertSafeResolvedAddress`, and `assertSafeExternalUrlWithDns` with zero NestJS coupling (throwing typed error or configurable error factory).
+- [x] `packages/shared/src/types/internal.types.ts` defines strict DTOs for internal auth verification, vault resolution, KB metadata lookup, document catalog lookup, and hybrid retrieval search.
+- [x] `apps/api` connectors & MCP callers compile cleanly against `@knowly/shared` SSRF exports.
 **Verification:**
-- [x] Tests pass: `pnpm --filter=api test` (assert custom `systemPrompt` reaches LLM messages)
-- [x] Build succeeds: `pnpm build && pnpm typecheck && pnpm lint`
-- [x] Migration check: `pnpm --filter @knowly/database db:migrate:status`
+- [x] Tests pass: `pnpm --filter @knowly/shared test && pnpm --filter=api test`
+- [x] Build succeeds: `pnpm --filter @knowly/shared build && pnpm typecheck`
+- [x] Manual check: Verify `grep -rn "mcp-url-guard" apps/` shows no cross-module SSRF coupling outside `@knowly/shared`.
 **Dependencies:** None
 **Files likely touched:**
-- `packages/database/prisma/schema.prisma`
-- `packages/shared/src/types/index.ts`
-- `apps/api/src/modules/knowledge-base/knowledge-base.service.ts`
-- `apps/api/src/modules/rag/rag.service.ts`
-- `apps/web/src/components/studio/knowledge-sidebar.tsx`
-**Estimated scope:** Medium (5 files)
-
----
-
-## Task 6C-2: Public Share Token & Embeddable Chat Widget
-**Description:** Add an opt-in `publicShareToken` on `KnowledgeBase`, a strictly rate-limited read-only public widget query route, and a standalone `/widget/[shareToken]` Next.js route + copyable `<iframe>` snippet.
-**Acceptance criteria:**
-- [x] Users can generate or revoke a `publicShareToken` via `POST/DELETE /api/v1/knowledge-bases/:id/share-token`.
-- [x] `POST /api/v1/widget/:shareToken/query/stream` streams grounded answers using only that KB's documents (`persistConversation: false`, strict `@Throttle`).
-- [x] Visiting `/widget/[shareToken]` without authentication renders a clean minimal chat interface.
-**Verification:**
-- [x] Tests pass: `pnpm --filter=api test` (invalid/revoked token returns 404; no auth needed for valid token)
-- [x] Build succeeds: `pnpm build && pnpm typecheck`
-- [x] Manual check: Open `/widget/<token>` in an unauthenticated browser tab and send a query
-**Dependencies:** Task 6C-1
-**Files likely touched:**
-- `packages/database/prisma/schema.prisma`
-- `apps/api/src/modules/rag/widget.controller.ts`
-- `apps/api/src/modules/knowledge-base/knowledge-base.controller.ts`
-- `apps/web/src/app/widget/[shareToken]/page.tsx`
+- `packages/shared/src/security/url-guard.ts`
+- `packages/shared/src/security/url-guard.test.ts`
+- `packages/shared/src/types/internal.types.ts`
+- `packages/shared/src/index.ts`
 **Estimated scope:** Medium (4 files)
 
 ---
 
-## Checkpoint: After Tasks 6C-1 & 6C-2
-- [x] All unit tests pass (`pnpm --filter=api test`)
-- [x] Zero type/lint/build errors (`pnpm lint && pnpm typecheck && pnpm build`)
-- [x] Verified KB persona & unauthenticated `/widget/[token]` end-to-end
-
----
-
-## Task 6C-3: Persisted Evaluation Runs & `/evaluations` Studio UI
-**Description:** Persist runs from the existing `EvaluationService` into PostgreSQL (`EvaluationRun`) and build a `/evaluations` Studio page for importing test cases and comparing Context Recall, Citation Accuracy, Groundedness, and Latency across runs.
+## Task M1-2: Internal Service Auth Guard & Trace Propagation (`@knowly/service-auth`)
+**Description:** Create `@knowly/service-auth` to issue and verify HMAC/JWT internal identity headers (`x-internal-service-sig`, `x-org-id`, `x-user-id`, `x-user-role`, `x-request-id`, `traceparent`) injected by the Gateway and internal HTTP clients.
 **Acceptance criteria:**
-- [x] `EvaluationRun` Prisma model stores summary metrics and `resultsJson`; `GET /api/v1/evaluation/runs` and `GET /api/v1/evaluation/runs/:id` return org-scoped history.
-- [x] `/evaluations` allows adding/importing JSON test cases, choosing Standard vs Agentic mode, and running `POST /api/v1/evaluation/run`.
-- [x] UI renders side-by-side historical run comparison and expandable per-case pass/fail citation breakdown.
+- [ ] `signInternalHeaders()` and `verifyInternalHeaders()` validate timestamp replay window (`<= 60s`), HMAC signature, and caller identity context.
+- [ ] NestJS `InternalServiceGuard` rejects unsigned, expired, or tampered internal requests with `401/403`.
+- [ ] Outbound `signedFetch()` helper preserves W3C `traceparent` & `x-request-id` across service hops.
 **Verification:**
-- [x] Tests pass: `pnpm --filter=api test` (`evaluation.service.spec.ts`)
-- [x] Build succeeds: `pnpm build && pnpm typecheck && pnpm lint`
-- [x] Manual check: Run a 2-case evaluation on `/evaluations` and reload page to verify persistence
+- [ ] Tests pass: `pnpm --filter @knowly/service-auth test` (covers valid signature, expired signature, tampered orgId/role)
+- [ ] Build succeeds: `pnpm --filter @knowly/service-auth build && pnpm typecheck`
+- [ ] Manual check: Inspect fail-closed check when `INTERNAL_SERVICE_SECRET` is unset in `NODE_ENV=production`.
 **Dependencies:** None
 **Files likely touched:**
-- `packages/database/prisma/schema.prisma`
-- `apps/api/src/modules/evaluation/evaluation.service.ts`
-- `apps/api/src/modules/evaluation/evaluation.controller.ts`
-- `apps/web/src/app/evaluations/page.tsx`
-- `apps/web/src/components/studio/studio-header.tsx`
-**Estimated scope:** Medium (5 files)
-
----
-
-## Task 6C-4: Usage Timeseries, Stage Percentiles & `/analytics` Dashboard
-**Description:** Extend `UsageModule` with daily token/cost timeseries, per-model breakdowns, and p50/p95 stage latency queries (`queryRewriteMs`, `retrievalMs`, `rerankMs`, `latencyMs`), and surface them in `/analytics`.
-**Acceptance criteria:**
-- [x] `GET /api/v1/usage/timeseries?knowledgeBaseId=&days=30` returns daily buckets, `byModel` totals, and p50/p95 stage latencies scoped by `organizationId`.
-- [x] `/analytics` page renders dark telemetry cards, model cost breakdown table, and stage latency percentiles.
-- [x] Navigation link in `StudioHeader` connects cleanly to `/analytics`.
-**Verification:**
-- [x] Tests pass: `pnpm --filter=api test` (`usage.service.spec.ts`)
-- [x] Build succeeds: `pnpm build && pnpm typecheck && pnpm lint`
-- [x] Manual check: Open `/analytics` after running 2 queries and verify updated charts/tables
-**Dependencies:** None
-**Files likely touched:**
-- `packages/shared/src/types/index.ts`
-- `apps/api/src/modules/usage/usage.service.ts`
-- `apps/api/src/modules/usage/usage.controller.ts`
-- `apps/web/src/app/analytics/page.tsx`
-- `apps/web/src/components/studio/studio-header.tsx`
-**Estimated scope:** Medium (5 files)
-
----
-
-## Checkpoint: After Tasks 6C-3 & 6C-4
-- [x] `pnpm lint && pnpm typecheck && pnpm build` clean
-- [x] All NestJS + Python + `ai-core` tests pass
-- [x] `/evaluations` and `/analytics` render live PostgreSQL metrics in browser
-
----
-
-## Task 6C-5: LangGraph Durable Workflow Runner & `PostgresSaver` Checkpoints
-**Description:** Introduce an opt-in `@langchain/langgraph` graph runner (`Plan -> Tools -> CRAG Grade -> Reformulate -> Synthesize`) backed by `PostgresSaver` checkpoints using `thread_id = conversationId` so interrupted workflows survive restarts.
-**Acceptance criteria:**
-- [x] `LangGraphWorkflowRunner` in `packages/ai-core` compiles and runs the CRAG state graph with typed `Annotation.Root` state.
-- [x] Graph checkpoints persist into PostgreSQL (`PostgresSaver`) when `durable: true` is passed on `RagQueryDto`.
-- [x] Existing `AgentWorkflowRunner` unit tests and standard agent behavior remain unchanged when `durable` is unset/false.
-**Verification:**
-- [x] Tests pass: `node --test packages/ai-core/dist/agents/*.test.js` & `pnpm --filter=api test`
-- [x] Build succeeds: `pnpm build && pnpm typecheck`
-- [x] Manual check: Run a `durable: true` agent query and verify checkpoint rows in PostgreSQL
-**Dependencies:** None
-**Files likely touched:**
-- `packages/ai-core/package.json`
-- `packages/ai-core/src/agents/langgraph-runner.ts`
-- `packages/ai-core/src/agents/langgraph-runner.test.ts`
-- `apps/api/src/modules/rag/agent-workflow.service.ts`
-- `apps/api/src/modules/rag/rag.dto.ts`
-**Estimated scope:** Medium (5 files)
-
----
-
-## Task 6C-6: HITL Tool Approval Interrupt, `/rag/query/resume` & Studio Approval Card
-**Description:** Pause LangGraph execution via `interrupt()` before calling approval-gated external MCP tools, stream an `approval_required` SSE event to Studio, and resume execution via `POST /api/v1/rag/query/resume`.
-**Acceptance criteria:**
-- [x] External MCP tools marked `requiresApproval: true` pause graph execution and emit `{ type: 'approval_required', threadId, toolName, toolArgs }`.
-- [x] `POST /api/v1/rag/query/resume` resumes the checkpointed thread with `{ approved: boolean }` and streams remaining tokens/citations.
-- [x] `AgentTracePanel` renders Approve / Deny buttons for pending tool calls.
-**Verification:**
-- [x] Tests pass: `node --test packages/ai-core/dist/agents/langgraph-runner.test.js` (interrupt + resume scenario)
-- [x] Build succeeds: `pnpm build && pnpm typecheck && pnpm lint`
-- [x] Manual check: Trigger an approval-gated MCP tool in Studio, click Approve, and observe completion
-**Dependencies:** Task 6C-5
-**Files likely touched:**
-- `packages/shared/src/types/index.ts`
-- `apps/api/src/modules/rag/rag.controller.ts`
-- `apps/api/src/modules/rag/agent-workflow.service.ts`
-- `apps/web/src/hooks/use-rag-chat.ts`
-- `apps/web/src/components/studio/agent-trace-panel.tsx`
-**Estimated scope:** Medium (5 files)
-
----
-
-## Checkpoint: Phase 6C Complete
-- [x] `pnpm lint && pnpm typecheck && pnpm build` pass with 0 errors
-- [x] All unit & Python tests pass
-- [x] Personas, Widget, `/evaluations`, `/analytics`, and LangGraph HITL verified E2E
-
----
-
-# Phase 6D: Enterprise Security, Key Vault, Audit & Production DevOps
-
-## Task 6D-1: Strict `@Roles` RBAC Decorator & Guard
-**Description:** Enforce workspace `UserRole` (`OWNER`, `ADMIN`, `MEMBER`, `VIEWER`) permissions across destructive and administrative API routes while keeping `VIEWER` strictly read-only.
-**Acceptance criteria:**
-- [x] `@Roles(...roles)` decorator + `RolesGuard` reject unauthorized roles with HTTP `403 Forbidden`.
-- [x] `DELETE /knowledge-bases/:id`, `POST/DELETE /auth/api-keys`, and Vault endpoints require `OWNER` or `ADMIN`.
-- [x] `POST /documents/upload` and `DELETE /documents/:id` require `OWNER`, `ADMIN`, or `MEMBER`.
-**Verification:**
-- [x] Tests pass: `pnpm --filter=api test` (`roles.guard.spec.ts`)
-- [x] Build succeeds: `pnpm build && pnpm typecheck`
-**Dependencies:** None
-**Files likely touched:**
-- `apps/api/src/modules/auth/roles.decorator.ts`
-- `apps/api/src/modules/auth/roles.guard.ts`
-- `apps/api/src/modules/knowledge-base/knowledge-base.controller.ts`
-- `apps/api/src/modules/document/document.controller.ts`
-- `apps/api/src/modules/auth/api-key.controller.ts`
-**Estimated scope:** Small (5 small decorator/controller touches)
-
----
-
-## Task 6D-2: Pre-Retrieval Document-Level ACL Filtering
-**Description:** Add `allowedRoles String[]` to `Document` and filter restricted documents in `RagService.retrieveChunks` **before** ChromaDB/pgvector results ever enter `ContextBuilder` or LLM prompts.
-**Acceptance criteria:**
-- [x] `Document.allowedRoles` defaults to `["OWNER", "ADMIN", "MEMBER", "VIEWER"]` via Prisma migration and is configurable on upload/update.
-- [x] `RagService.retrieveChunks` resolves permitted `documentIds` for the caller's `workspace.role` and enforces them in both ChromaDB and PostgreSQL queries.
-- [x] A `VIEWER` never receives chunks or citations from an `ADMIN`-only document.
-**Verification:**
-- [x] Tests pass: `pnpm --filter=api test` (ACL filter tests in `rag.service.spec.ts`)
-- [x] Build succeeds: `pnpm build && pnpm typecheck`
-- [x] Migration check: `pnpm --filter @knowly/database db:migrate:status`
-**Dependencies:** Task 6D-1
-**Files likely touched:**
-- `packages/database/prisma/schema.prisma`
-- `apps/api/src/modules/document/document.service.ts`
-- `apps/api/src/modules/rag/rag.service.ts`
-- `apps/api/src/modules/rag/rag.controller.ts`
+- `packages/service-auth/package.json`
+- `packages/service-auth/src/hmac-signer.ts`
+- `packages/service-auth/src/internal-service.guard.ts`
+- `packages/service-auth/src/hmac-signer.test.ts`
 **Estimated scope:** Medium (4 files)
 
 ---
 
-## Checkpoint: After Tasks 6D-1 & 6D-2
-- [x] `pnpm --filter=api test` passes including RBAC & pre-retrieval ACL tests
-- [x] `pnpm --filter @knowly/database db:migrate:status` shows zero drift
-
----
-
-## Task 6D-3: AES-256-GCM Encrypted Workspace Key Vault
-**Description:** Store organization-wide LLM provider API keys encrypted with AES-256-GCM in PostgreSQL (`WorkspaceProviderConfig`) so workspace members do not have to configure personal `localStorage` keys.
+## Task M1-3: Typed Domain Event Bus (`@knowly/events`)
+**Description:** Build `@knowly/events` on top of Redis Streams / BullMQ so services emit `audit.log`, `document.mutated`, and `rag.turn.completed` events asynchronously with automatic W3C `traceparent` propagation.
 **Acceptance criteria:**
-- [x] `CryptoVaultService` encrypts/decrypts secrets using `VAULT_ENCRYPTION_KEY` (fails loudly if missing in `NODE_ENV=production`) and never returns plaintext keys in GET responses.
-- [x] `GET/PUT/DELETE /api/v1/vault/provider` (`OWNER`/`ADMIN` only) manages org provider keys, returning masked key suffixes (`sk-...9a2f`).
-- [x] `RagService.resolveLLMProvider()` falls back cleanly: UI override → decrypted Org Vault → env / `MockAIProvider`.
+- [ ] Discriminated union `KnowlyDomainEvent` and Zod runtime validators cover `audit.log`, `document.mutated`, and `rag.turn.completed`.
+- [ ] `DomainEventPublisher` enqueues validated events with `traceparent` metadata and retry backoff.
+- [ ] `DomainEventSubscriber` runs idempotent consumer handlers with dead-letter error handling.
 **Verification:**
-- [x] Tests pass: `pnpm --filter=api test` (`crypto-vault.service.spec.ts`)
-- [x] Build succeeds: `pnpm build && pnpm typecheck`
-**Dependencies:** Task 6D-1
+- [ ] Tests pass: `pnpm --filter @knowly/events test` (validates schema enforcement and mock/in-memory or Redis publish-consume loop)
+- [ ] Build succeeds: `pnpm --filter @knowly/events build && pnpm typecheck`
+- [ ] Manual check: Confirm zero circular dependencies across `@knowly/*` packages.
+**Dependencies:** Task M1-1
 **Files likely touched:**
-- `packages/database/prisma/schema.prisma`
-- `apps/api/src/modules/vault/crypto-vault.service.ts`
-- `apps/api/src/modules/vault/vault.controller.ts`
-- `apps/api/src/modules/vault/vault.module.ts`
-- `apps/api/src/modules/rag/rag.service.ts`
-**Estimated scope:** Medium (5 files)
-
----
-
-## Task 6D-4: Monthly Workspace USD Budget Cap Guard
-**Description:** Enforce an optional `monthlyBudgetUsd` on `WorkspaceProviderConfig` by checking `UsageService.getSummary(orgId, 30)` prior to dispatching paid LLM queries.
-**Acceptance criteria:**
-- [x] When org 30-day `estimatedCostUsd >= monthlyBudgetUsd` and provider is not `mock`, API throws HTTP `402` / `403` with a clear budget-exceeded message.
-- [x] `MockAIProvider` requests remain unrestricted.
-**Verification:**
-- [x] Tests pass: `pnpm --filter=api test` (budget exceeded vs within budget assertions)
-- [x] Build succeeds: `pnpm build && pnpm typecheck`
-**Dependencies:** Task 6D-3
-**Files likely touched:**
-- `apps/api/src/modules/vault/vault.controller.ts`
-- `apps/api/src/modules/rag/rag.service.ts`
-- `apps/api/src/modules/rag/agent-workflow.service.ts`
-**Estimated scope:** Small (3 files)
-
----
-
-## Checkpoint: After Tasks 6D-3 & 6D-4
-- [x] Vault encryption round-trip & budget cap unit tests pass
-- [x] `pnpm build && pnpm typecheck && pnpm lint` clean
-
----
-
-## Task 6D-5: Immutable `AuditLog` Recorder & Explorer Endpoint
-**Description:** Persist immutable `AuditLog` entries for auth, API key lifecycle, KB/document mutations, Vault changes, and evaluations, tagged with `X-Request-Id`.
-**Acceptance criteria:**
-- [x] `AuditLog` Prisma model indexed on `[organizationId, createdAt]`.
-- [x] `AuditService.record(...)` logs actions cleanly without blocking primary requests; `GET /api/v1/audit-logs` (`OWNER`/`ADMIN` only) returns paginated logs.
-**Verification:**
-- [x] Tests pass: `pnpm --filter=api test` (`audit.service.spec.ts`)
-- [x] Build succeeds: `pnpm build && pnpm typecheck`
-**Dependencies:** Task 6D-1
-**Files likely touched:**
-- `packages/database/prisma/schema.prisma`
-- `apps/api/src/modules/audit/audit.service.ts`
-- `apps/api/src/modules/audit/audit.controller.ts`
-- `apps/api/src/modules/audit/audit.module.ts`
+- `packages/events/package.json`
+- `packages/events/src/event-contracts.ts`
+- `packages/events/src/event-bus.ts`
+- `packages/events/src/event-bus.test.ts`
 **Estimated scope:** Medium (4 files)
 
 ---
 
-## Task 6D-6: BullMQ DLQ & Failed Job Monitor Endpoints
-**Description:** Expose admin endpoints to inspect BullMQ queue counts (`waiting`, `active`, `completed`, `failed`), view failed ingestion/connector stack traces, and batch-retry failed jobs.
+## Checkpoint M1: Shared Packages Verified
+- [ ] All tests pass across `@knowly/shared`, `@knowly/service-auth`, `@knowly/events`, `@knowly/ai-core`
+- [ ] `pnpm typecheck && pnpm lint && pnpm build` succeeds with zero warnings/errors
+- [ ] Review contract shapes with human before starting M2 database split
+
+---
+
+# Phase M2: Database-per-Service Schemas & Backfill
+
+## Task M2-1: Provision 4 PostgreSQL Databases & Roles (`infra/postgres`)
+**Description:** Add database initialization SQL and local env documentation creating `knowly_identity`, `knowly_knowledge`, `knowly_orchestrator`, and `knowly_analytics` (with `vector` extension in `knowly_knowledge` and dedicated `langgraph` schema in `knowly_orchestrator`).
 **Acceptance criteria:**
-- [x] `GET /api/v1/queues/status` returns counts + latest failed jobs for `document-ingestion` and `connector-sync`.
-- [x] `POST /api/v1/queues/retry-failed` (`OWNER`/`ADMIN` only) requeues failed jobs cleanly.
+- [ ] `infra/postgres/init-databases.sql` creates all 4 databases and least-privilege roles idempotently.
+- [ ] `.env.example` documents `IDENTITY_DATABASE_URL`, `KNOWLEDGE_DATABASE_URL`, `ORCHESTRATOR_DATABASE_URL`, and `ANALYTICS_DATABASE_URL`.
+- [ ] Connecting to `knowly_knowledge` verifies `CREATE EXTENSION IF NOT EXISTS vector;` succeeds.
 **Verification:**
-- [x] Tests pass: `pnpm --filter=api test` (`queue-monitor.controller.spec.ts`)
-- [x] Build succeeds: `pnpm build && pnpm typecheck`
-**Dependencies:** Task 6D-1
+- [ ] Migration check: Run `init-databases.sql` against local Postgres (`psql`) cleanly twice (idempotency verified)
+- [ ] Manual check: Confirm `psql -l` lists all 4 databases and separate roles cannot access foreign DBs.
+**Dependencies:** None
 **Files likely touched:**
-- `apps/api/src/modules/queue/queue-monitor.controller.ts`
-- `apps/api/src/modules/queue/queue.module.ts`
+- `infra/postgres/init-databases.sql`
+- `.env.example`
+- `docker-compose.prod.yml`
+**Estimated scope:** Small (2-3 files)
+
+---
+
+## Task M2-2: Identity & Knowledge Prisma Schemas + Vector/FTS Indexes
+**Description:** Create isolated Prisma schemas and initial migrations for `apps/identity-service` (`Organization`, `User`, `ApiKey`, `WorkspaceProviderConfig`, `AuditLog`) and `apps/knowledge-service` (`KnowledgeBase`, `Document`, `DocumentChunk`, `DataConnector`), including pgvector HNSW and English FTS GIN indexes.
+**Acceptance criteria:**
+- [ ] `apps/identity-service/prisma/schema.prisma` generates a dedicated client (`@prisma/identity-client`) and migrates cleanly against `IDENTITY_DATABASE_URL`.
+- [ ] `apps/knowledge-service/prisma/schema.prisma` generates `@prisma/knowledge-client`, stores `organizationId` as indexed UUID string (no FK to `organizations`), and applies HNSW + GIN indexes via Prisma migration.
+- [ ] Zero references to foreign domain tables exist in either schema.
+**Verification:**
+- [ ] Tests pass: Prisma client `db:generate` and `migrate status` pass for both services
+- [ ] Build succeeds: Both clients compile under `tsc --noEmit`
+- [ ] Manual check: Inspect SQL indexes (`idx_document_chunks_embedding_hnsw`, `idx_document_chunks_content_fts`) in `knowly_knowledge`.
+**Dependencies:** Task M2-1
+**Files likely touched:**
+- `apps/identity-service/prisma/schema.prisma`
+- `apps/identity-service/package.json`
+- `apps/knowledge-service/prisma/schema.prisma`
+- `apps/knowledge-service/package.json`
+**Estimated scope:** Medium (4 files)
+
+---
+
+## Task M2-3: Orchestrator & Analytics Prisma Schemas (`UsageMetricEvent`)
+**Description:** Create isolated Prisma schemas and initial migrations for `apps/rag-orchestrator` (`Conversation`, `ChatMessage`, `McpServerConnection`, `AgentApproval`, `AgentActionReceipt`) and `apps/analytics-service` (`EvaluationRun`, plus new denormalized `UsageMetricEvent` table).
+**Acceptance criteria:**
+- [ ] `apps/rag-orchestrator/prisma/schema.prisma` generates `@prisma/orchestrator-client` and applies cleanly to `ORCHESTRATOR_DATABASE_URL`.
+- [ ] `apps/analytics-service/prisma/schema.prisma` generates `@prisma/analytics-client` with `UsageMetricEvent` indexed on `(organizationId, occurredAt)` and `(knowledgeBaseId, occurredAt)`.
+- [ ] Zero cross-DB foreign keys exist in either schema.
+**Verification:**
+- [ ] Tests pass: Prisma `db:generate` and `migrate status` pass for `rag-orchestrator` and `analytics-service`
+- [ ] Build succeeds: Both generated clients pass `tsc --noEmit`
+- [ ] Manual check: Confirm `UsageMetricEvent` covers all fields required by `UsageSummaryDTO` and `UsageTimeseriesDTO`.
+**Dependencies:** Task M2-1
+**Files likely touched:**
+- `apps/rag-orchestrator/prisma/schema.prisma`
+- `apps/rag-orchestrator/package.json`
+- `apps/analytics-service/prisma/schema.prisma`
+- `apps/analytics-service/package.json`
+**Estimated scope:** Medium (4 files)
+
+---
+
+## Task M2-4: Idempotent Database Split & `UsageMetricEvent` Backfill Script
+**Description:** Implement an idempotent migration script copying existing records from legacy `knowly_db` into the 4 new databases (`identity`, `knowledge`, `orchestrator`, `analytics`) and backfilling `UsageMetricEvent` from assistant `chat_messages`.
+**Acceptance criteria:**
+- [ ] Re-running the script produces identical row counts (`upsert`/`skipDuplicates`) without duplicating records or embeddings.
+- [ ] Script verifies source vs. target row counts per table and exits non-zero on mismatch.
+- [ ] Existing `vector(384)` embeddings copy intact into `knowly_knowledge.document_chunks`.
+**Verification:**
+- [ ] Tests pass: Unit test on transform/backfill mapper + dry-run parity check against local DB
+- [ ] Build succeeds: `tsx scripts/migrate-split-databases.ts --verify-only` exits 0
+- [ ] Manual check: Spot-check migrated KB vectors, Vault encrypted keys, and `UsageSummary` totals match legacy `knowly_db`.
+**Dependencies:** Task M2-2, Task M2-3
+**Files likely touched:**
+- `scripts/migrate-split-databases.ts`
+- `scripts/migrate-split-databases.spec.ts`
 **Estimated scope:** Small (2 files)
 
 ---
 
-## Checkpoint: After Tasks 6D-5 & 6D-6
-- [x] `pnpm --filter=api test` passes
-- [x] Audit log and BullMQ queue monitor endpoints verified via Swagger / curl
+## Checkpoint M2: Isolated Schemas & Backfill Verified
+- [ ] All 4 service PostgreSQL databases migrated (`prisma migrate status` green on all 4)
+- [ ] Parity check confirms 100% row count match between legacy `knowly_db` and split databases
+- [ ] Review database cutover readiness before starting M3 extraction
 
 ---
 
-## Task 6D-7: OpenTelemetry `traceparent` Propagation & Prometheus `/metrics`
-**Description:** Expose Prometheus metrics (`GET /metrics`) in `apps/api` for HTTP latency, RAG cache hit/miss ratios, and LLM errors, and propagate W3C `traceparent` alongside `X-Request-Id` to `apps/rag-service`.
+# Phase M3: Strangler Fig Service Extraction
+
+## Task M3-1: API Gateway Reverse Proxy & Edge Auth (`apps/gateway`)
+**Description:** Create `apps/gateway` listening on `:4000` to route `/api/v1/*` requests seamlessly with edge rate limiting, W3C `traceparent` injection, unbuffered SSE streaming, and `/api/v1/health` aggregation (initially proxying unextracted routes to legacy `apps/api`).
 **Acceptance criteria:**
-- [x] `GET /metrics` returns valid Prometheus exposition format with `knowly_rag_cache_hits_total` and `http_request_duration_seconds`.
-- [x] `VectorStoreService` forwards `x-request-id` and `traceparent` headers to Python `apps/rag-service`.
+- [ ] Routes `/api/v1/*` cleanly by service prefix without requiring any URL change in `apps/web`.
+- [ ] Passes through `text/event-stream` (`POST /rag/query/stream`, `/rag/query/resume`, `/widget/:shareToken/query/stream`) chunk-by-chunk with zero buffering delay.
+- [ ] Validates JWT / `kn_live_*` key on protected routes and attaches signed internal headers (`@knowly/service-auth`).
 **Verification:**
-- [x] Build succeeds: `pnpm build && pnpm typecheck`
-- [x] Manual check: `curl http://localhost:4000/metrics` outputs Prometheus metrics after 1 RAG query
-**Dependencies:** None
+- [ ] Tests pass: Gateway route-matching, SSE pass-through, and auth-header forwarding tests pass (`pnpm --filter gateway test`)
+- [ ] Build succeeds: `pnpm --filter gateway build && pnpm typecheck`
+- [ ] Manual check: Point `apps/web` to Gateway `:4000` and verify health + SSE streaming work cleanly.
+**Dependencies:** Task M1-2
 **Files likely touched:**
-- `apps/api/package.json`
-- `apps/api/src/modules/metrics/metrics.module.ts`
-- `apps/api/src/modules/rag/vector-store.service.ts`
-- `apps/rag-service/app/main.py`
+- `apps/gateway/package.json`
+- `apps/gateway/src/main.ts`
+- `apps/gateway/src/proxy/route-table.ts`
+- `apps/gateway/src/proxy/proxy.spec.ts`
 **Estimated scope:** Medium (4 files)
 
 ---
 
-## Task 6D-8: Multi-Stage App Dockerfiles & `docker-compose.prod.yml`
-**Description:** Containerize `web`, `api`, `worker`, and `rag-service` (pre-baking FlashRank and `all-MiniLM-L6-v2` weights during build) with a full `docker-compose.prod.yml` stack.
+## Task M3-2: Extract `apps/identity-service` (`:4001`) + Internal Auth/Vault RPC + Audit Consumer
+**Description:** Extract `AuthModule`, `VaultModule`, and `AuditModule` into `apps/identity-service`, add internal RPC endpoints (`/internal/auth/verify`, `/internal/vault/resolve`), attach the `audit.log` Redis/BullMQ subscriber, and switch Gateway routing for `/auth`, `/vault`, `/audit-logs`.
 **Acceptance criteria:**
-- [x] Multi-stage `Dockerfile`s exist for `apps/web`, `apps/api`, `apps/worker`, and `apps/rag-service`.
-- [x] `docker-compose.prod.yml` wires `postgres (pgvector:pg16)`, `redis`, `minio`, `chroma`, `rag-service`, `api`, `worker`, and `web` with healthchecks.
+- [ ] `POST /api/v1/auth/*`, `/api/v1/vault/*`, and `/api/v1/audit-logs/*` serve strictly from `knowly_identity` DB via Gateway `:4000`.
+- [ ] `POST /internal/auth/verify` and `POST /internal/vault/resolve` require valid `InternalServiceGuard` signature.
+- [ ] Published `audit.log` events persist asynchronously into `identity-service` `AuditLog` table.
 **Verification:**
-- [x] Manual check: `docker compose -f docker-compose.prod.yml config` validates cleanly and images build without errors
-**Dependencies:** None
+- [ ] Tests pass: `pnpm --filter identity-service test` (auth, AES-256-GCM vault, RBAC, internal RPC, audit consumer)
+- [ ] Build succeeds: `pnpm --filter identity-service build && pnpm typecheck`
+- [ ] Manual check: Login, rotate Key Vault provider key, and view Audit Explorer in `apps/web`.
+**Dependencies:** Task M1-2, Task M1-3, Task M2-2, Task M3-1
 **Files likely touched:**
-- `apps/api/Dockerfile`
-- `apps/worker/Dockerfile`
-- `apps/web/Dockerfile`
-- `apps/rag-service/Dockerfile`
-- `docker-compose.prod.yml`
+- `apps/identity-service/src/main.ts`
+- `apps/identity-service/src/app.module.ts`
+- `apps/identity-service/src/modules/internal/internal.controller.ts`
+- `apps/identity-service/src/modules/audit/audit.consumer.ts`
+- `apps/gateway/src/proxy/route-table.ts`
 **Estimated scope:** Medium (5 files)
 
 ---
 
-## Task 6D-9: GitHub Actions CI Pipeline
-**Description:** Automate lint, typecheck, build, NestJS unit tests, `ai-core` tests, and Python `pytest` on every pull request and push to `main`.
+## Task M3-3: Extract `apps/knowledge-service` (`:4002`) Public Routes & Storage
+**Description:** Extract `KnowledgeBaseModule`, `DocumentModule`, `ConnectorsModule`, `StorageModule`, and `QueueModule` into `apps/knowledge-service` backed exclusively by `knowly_knowledge` DB and MinIO/S3, publishing `audit.log` and `document.mutated` events via `@knowly/events`.
 **Acceptance criteria:**
-- [x] `.github/workflows/ci.yml` installs pnpm + Node 22 + Python 3.12 dependencies cleanly and runs `pnpm lint`, `pnpm typecheck`, `pnpm build`, `pnpm --filter=api test`, `node --test packages/ai-core/dist/agents/agent-runner.test.js`, and `.venv/bin/pytest -v`.
+- [ ] `/api/v1/knowledge-bases/*`, `/documents/*`, `/connectors/*`, `/queues/*` serve from `knowledge-service` behind Gateway.
+- [ ] `ConnectorsModule` imports SSRF guards strictly from `@knowly/shared`, never from `apps/api`.
+- [ ] Deleting a document emits `document.mutated` event and deletes vectors cleanly without importing `RagCacheService`.
 **Verification:**
-- [x] Manual check: Validate YAML syntax and run identical command sequence locally
-**Dependencies:** None
+- [ ] Tests pass: `pnpm --filter knowledge-service test` (KB CRUD, roles guard, connector validation, doc deletion event emission)
+- [ ] Build succeeds: `pnpm --filter knowledge-service build && pnpm typecheck`
+- [ ] Manual check: Create KB, upload file, and list documents via Gateway `:4000`.
+**Dependencies:** Task M1-1, Task M1-3, Task M2-2, Task M3-1
+**Files likely touched:**
+- `apps/knowledge-service/src/main.ts`
+- `apps/knowledge-service/src/app.module.ts`
+- `apps/knowledge-service/src/modules/document/document.service.ts`
+- `apps/knowledge-service/src/modules/connectors/connectors.service.ts`
+- `apps/gateway/src/proxy/route-table.ts`
+**Estimated scope:** Medium (5 files)
+
+---
+
+## Task M3-4: Fold Ingestion/Connector Workers & Internal Retrieval RPC into `knowledge-service`
+**Description:** Move `apps/worker` ingestion & GitHub/Web connector BullMQ consumers into `knowledge-service` (reading ONLY `knowly_knowledge` DB) and expose internal HTTP RPCs (`/internal/retrieval/search`, `/internal/knowledge-bases/resolve`, `/internal/documents/catalog`) protected by `InternalServiceGuard`.
+**Acceptance criteria:**
+- [ ] Worker consumers run using `@prisma/knowledge-client`, publish `document.mutated` upon completion, and no longer import `@knowly/database`.
+- [ ] `POST /internal/retrieval/search` enforces `allowedRoles` document ACLs before calling Python `rag-service` and pgvector HNSW/FTS hybrid fusion.
+- [ ] `GET /internal/knowledge-bases/resolve` returns KB config + `publicShareToken` validation cleanly for orchestrator & widget requests.
+**Verification:**
+- [ ] Tests pass: `pnpm --filter knowledge-service test` (includes GitHub code-ingestion, ACL filtering, and retrieval RPC tests)
+- [ ] Build succeeds: `pnpm --filter knowledge-service build && pnpm typecheck`
+- [ ] Manual check: Upload a PDF and verify worker transitions status `PENDING → EXTRACTING → INDEXED` on `knowly_knowledge`.
+**Dependencies:** Task M3-3
+**Files likely touched:**
+- `apps/knowledge-service/src/worker.main.ts`
+- `apps/knowledge-service/src/workers/ingestion.processor.ts`
+- `apps/knowledge-service/src/workers/connector-sync.processor.ts`
+- `apps/knowledge-service/src/modules/internal/internal-retrieval.controller.ts`
+- `apps/knowledge-service/src/modules/retrieval/vector-store.service.ts`
+**Estimated scope:** Medium (5 files)
+
+---
+
+## Checkpoint M3-A: Identity & Knowledge Services Live Behind Gateway
+- [ ] `identity-service` (`:4001`) and `knowledge-service` (`:4002`) pass all unit & integration tests
+- [ ] Upload, ingestion, connectors, auth, vault, and audit flows work end-to-end through Gateway `:4000`
+- [ ] Zero cross-DB imports exist in `identity-service` or `knowledge-service`
+
+---
+
+## Task M3-5: Extract `apps/analytics-service` (`:4004`) & Async Usage Projection
+**Description:** Extract `UsageModule` and `EvaluationModule` into `apps/analytics-service`, subscribe to `rag.turn.completed` events to populate `UsageMetricEvent`, point `EvaluationService` at `rag-orchestrator` HTTP endpoints, and route `/evaluation` & `/usage` at Gateway.
+**Acceptance criteria:**
+- [ ] `GET /api/v1/usage/summary` & `/usage/timeseries` query strictly `knowly_analytics.usage_metric_events` (zero reads from `chat_messages`).
+- [ ] `EvaluationService` executes test cases by calling `RAG_ORCHESTRATOR_URL` over signed internal/Gateway HTTP rather than in-process `RagService` calls.
+- [ ] Consuming duplicate or repeated `rag.turn.completed` events respects message/turn ID idempotency.
+**Verification:**
+- [ ] Tests pass: `pnpm --filter analytics-service test` (timeseries aggregation, eval runner with mocked HTTP orchestrator, event ingestion)
+- [ ] Build succeeds: `pnpm --filter analytics-service build && pnpm typecheck`
+- [ ] Manual check: Open `/analytics` and `/evaluations` in `apps/web` behind Gateway `:4000`.
+**Dependencies:** Task M1-2, Task M1-3, Task M2-3, Task M3-1
+**Files likely touched:**
+- `apps/analytics-service/src/main.ts`
+- `apps/analytics-service/src/app.module.ts`
+- `apps/analytics-service/src/modules/usage/usage-events.consumer.ts`
+- `apps/analytics-service/src/modules/evaluation/evaluation.service.ts`
+- `apps/gateway/src/proxy/route-table.ts`
+**Estimated scope:** Medium (5 files)
+
+---
+
+## Task M3-6: Extract `apps/rag-orchestrator` (`:4003`) Core RAG, Cache Sync & Conversations
+**Description:** Extract `RagService`, `RagCacheService`, `ConversationService`, and `WidgetController` into `apps/rag-orchestrator` (`knowly_orchestrator` DB), replacing local Prisma KB/Vault/Document queries with resilient HTTP clients (using `@knowly/ai-core` `CircuitBreaker`) calling `knowledge-service` & `identity-service`.
+**Acceptance criteria:**
+- [ ] Standard `POST /api/v1/rag/query`, `/rag/query/stream`, `/rag/conversations`, and `/widget/:shareToken/query/stream` run end-to-end with zero reads to `knowly_identity` or `knowly_knowledge` DBs.
+- [ ] Downstream HTTP clients wrap calls in `CircuitBreaker` + `withRetry` + `withTimeout`.
+- [ ] Subscribes to `document.mutated` to invalidate `RagCacheService` Redis keys and emits `rag.turn.completed` & `audit.log` events after each turn.
+**Verification:**
+- [ ] Tests pass: `pnpm --filter rag-orchestrator test` (Standard RAG, semantic cache invalidation, budget enforcement, downstream circuit breaker failure handling)
+- [ ] Build succeeds: `pnpm --filter rag-orchestrator build && pnpm typecheck`
+- [ ] Manual check: Run Standard RAG chat & public `/widget/[shareToken]` via Gateway `:4000` and confirm `UsageMetricEvent` updates in Analytics.
+**Dependencies:** Task M2-3, Task M3-2, Task M3-4, Task M3-5
+**Files likely touched:**
+- `apps/rag-orchestrator/src/main.ts`
+- `apps/rag-orchestrator/src/app.module.ts`
+- `apps/rag-orchestrator/src/clients/knowledge-rpc.client.ts`
+- `apps/rag-orchestrator/src/clients/identity-rpc.client.ts`
+- `apps/rag-orchestrator/src/modules/rag/rag.service.ts`
+**Estimated scope:** Medium (5 files)
+
+---
+
+## Task M3-7: Move Agent HITL, Deep Research & MCP into `rag-orchestrator` & Retire Legacy `apps/api`
+**Description:** Complete `rag-orchestrator` extraction by wiring `AgentWorkflowService` (`PostgresSaver`, `AgentApproval`, `AgentActionReceipt`), `DeepResearchService`, and `McpModule` (using `@knowly/shared` SSRF guard + `knowledge-service` catalog/retrieval RPC), route `/rag`, `/widget`, `/mcp` at Gateway, and delete legacy `apps/api` & `apps/worker`.
+**Acceptance criteria:**
+- [ ] Agentic CRAG, LangGraph HITL `interrupt()` + `/rag/query/resume` idempotency, Deep Research mode, and MCP server/client all pass behind Gateway `:4000`.
+- [ ] Legacy `apps/api` and `apps/worker` directories are cleanly removed from the workspace.
+- [ ] Zero code across `apps/*` references legacy monolithic `@knowly/database` package.
+**Verification:**
+- [ ] Tests pass: `pnpm --filter rag-orchestrator test` + `@knowly/ai-core test` + `pytest -v`
+- [ ] Build succeeds: `pnpm lint && pnpm typecheck && pnpm build`
+- [ ] Manual check: Verify `Agentic` HITL approve/deny and `Deep Research` mode end-to-end in Studio UI.
+**Dependencies:** Task M3-6
+**Files likely touched:**
+- `apps/rag-orchestrator/src/modules/rag/agent-workflow.service.ts`
+- `apps/rag-orchestrator/src/modules/rag/deep-research.service.ts`
+- `apps/rag-orchestrator/src/modules/mcp/mcp-client.service.ts`
+- `apps/gateway/src/proxy/route-table.ts`
+- Delete: `apps/api/`, `apps/worker/`
+**Estimated scope:** Medium (5 entries)
+
+---
+
+## Checkpoint M3-B: Full Microservices Traffic Live Behind Gateway
+- [ ] All 4 domain microservices + API Gateway + Python `rag-service` running cleanly with zero shared-DB queries
+- [ ] Standard, Agentic HITL, Deep Research, Connectors, MCP, Widget, Evaluations, Analytics, and Audit verified via Gateway `:4000`
+- [ ] Legacy `apps/api` and `apps/worker` retired
+
+---
+
+# Phase M4: Production Hardening, Observability & CI/CD
+
+## Task M4-1: Per-Service Health Probes, Prometheus Federation & Cross-Service Tracing
+**Description:** Standardize `/api/v1/health/live` & `/api/v1/health/ready`, Prometheus `/metrics`, and W3C `traceparent` logging across `gateway`, `identity-service`, `knowledge-service`, `rag-orchestrator`, and `analytics-service`.
+**Acceptance criteria:**
+- [ ] Gateway `/api/v1/health` aggregates readiness of all 4 Node services + Python `rag-service` and reports degraded status cleanly when any dependency fails.
+- [ ] Single incoming `traceparent` header propagates from Gateway → `rag-orchestrator` → `knowledge-service` → `rag-service` and Redis event consumers.
+- [ ] Each service exposes `/api/v1/metrics` cleanly for Prometheus scraping.
+**Verification:**
+- [ ] Tests pass: Cross-service traceparent header propagation test + Gateway health aggregation test
+- [ ] Build succeeds: `pnpm build && pnpm typecheck`
+- [ ] Manual check: Inspect logs during a single Deep Research request and trace the same Trace ID across all 4 hops.
+**Dependencies:** Task M3-7
+**Files likely touched:**
+- `apps/gateway/src/health/health.controller.ts`
+- `packages/service-auth/src/observability/http-metrics.middleware.ts`
+- `apps/*/src/modules/health/`
+**Estimated scope:** Medium (4-5 files)
+
+---
+
+## Task M4-2: Service Dockerfiles & `docker-compose.prod.yml` Stack Verification
+**Description:** Add minimal multi-stage production Dockerfiles for `gateway`, `identity-service`, `knowledge-service` (+ worker mode), `rag-orchestrator`, and `analytics-service`, and update `docker-compose.prod.yml` with isolated DB URLs and healthchecks.
+**Acceptance criteria:**
+- [ ] Every microservice builds its own minimal multi-stage container image cleanly.
+- [ ] `docker-compose.prod.yml` wires Postgres init SQL (`4` DBs), Redis, MinIO, ChromaDB, Python `rag-service`, and all `5` TypeScript containers with healthcheck `depends_on`.
+- [ ] Only `gateway` (`4000`) and `web` (`3000`) need public host port exposure by default.
+**Verification:**
+- [ ] Build succeeds: `docker compose -f docker-compose.prod.yml build` succeeds cleanly
+- [ ] E2E check: Smoke curl flow (register → create KB → query → `/usage/summary`) passes against containerized stack
+- [ ] Manual check: Confirm individual service containers have no credentials for sibling databases in their env.
+**Dependencies:** Task M4-1
+**Files likely touched:**
+- `apps/gateway/Dockerfile`
+- `apps/identity-service/Dockerfile`
+- `apps/knowledge-service/Dockerfile`
+- `apps/rag-orchestrator/Dockerfile`
+- `apps/analytics-service/Dockerfile`
+- `docker-compose.prod.yml`
+**Estimated scope:** Medium (5-6 files)
+
+---
+
+## Task M4-3: Update GitHub Actions CI & Clean Up Deprecated `@knowly/database`
+**Description:** Update `.github/workflows/ci.yml` to run lint, typecheck, build, Prisma generate, and unit tests for every microservice and package, and remove the retired `packages/database` directory cleanly.
+**Acceptance criteria:**
+- [ ] CI generates Prisma clients and runs test suites for `gateway`, `identity-service`, `knowledge-service`, `rag-orchestrator`, `analytics-service`, `@knowly/*`, and `rag-service`.
+- [ ] Obsolete `packages/database` is deleted from workspace with zero dangling references in `package.json`, `turbo.json`, or `tsconfig` files.
+- [ ] Clean git status and passing monorepo verification gate.
+**Verification:**
+- [ ] Tests pass: All `@knowly/*`, 5 service test suites, and Python `pytest -v` pass with zero failures
+- [ ] Build succeeds: `pnpm lint && pnpm typecheck && pnpm build` passes cleanly
+- [ ] Manual check: Inspect `.github/workflows/ci.yml` job graph for parallel execution.
+**Dependencies:** Task M4-2
 **Files likely touched:**
 - `.github/workflows/ci.yml`
-**Estimated scope:** Small (1 file)
+- `pnpm-workspace.yaml`
+- `package.json`
+- Delete: `packages/database/`
+**Estimated scope:** Small (3-4 entries)
 
 ---
 
-## Checkpoint: Phase 6D Complete
-- [x] `pnpm lint && pnpm typecheck && pnpm build` pass with 0 errors
-- [x] All NestJS + `ai-core` + Python tests pass
-- [x] `/metrics`, Dockerfiles, and CI workflow validated
-
----
-
-# Phase 6E: Extended Ingestion Ecosystem
-
-## Task 6E-1: Per-KB Pluggable Embedding Model & Dimension-Aware Collections
-**Description:** Allow Knowledge Bases to specify an `embeddingProvider` / `embeddingModel` (e.g. `local/all-MiniLM-L6-v2` 384-dim or `openai/text-embedding-3-small` 1536-dim) with collection isolation in ChromaDB and dimension-aware queries.
-**Acceptance criteria:**
-- [x] `KnowledgeBase` stores `embeddingProvider`, `embeddingModel`, and `embeddingDimensions` (defaulting to `local` / `384` for full backwards compatibility).
-- [x] `apps/rag-service` `/embed` and `/process-document` support routing to the KB's configured embedding model and store into model-tagged Chroma collections.
-**Verification:**
-- [x] Tests pass: `cd apps/rag-service && .venv/bin/pytest -v` + `pnpm --filter=api test`
-- [x] Build succeeds: `pnpm build && pnpm typecheck`
-**Dependencies:** Task 6D-3 (for workspace API keys when using OpenAI embeddings)
-**Files likely touched:**
-- `packages/database/prisma/schema.prisma`
-- `apps/rag-service/app/services/chroma_service.py`
-- `apps/rag-service/app/api/v1/router.py`
-- `apps/api/src/modules/knowledge-base/knowledge-base.service.ts`
-**Estimated scope:** Medium (4 files)
-
----
-
-## Task 6E-2: Notion & Google Drive Sync Connectors
-**Description:** Extend `ConnectorType` and `connector-sync.processor.ts` to support Notion database/page sync and Google Drive folder sync alongside existing `WEB_URL`, `SITEMAP`, and `GITHUB` connectors, keeping recursive block/HTML-to-Markdown extraction and chunking in Python `apps/rag-service` (`apps/worker` only orchestrates scheduling & checksum diffing).
-**Acceptance criteria:**
-- [x] `ConnectorType` includes `NOTION` and `GOOGLE_DRIVE` with Zod/DTO validation for their config tokens/folder IDs.
-- [x] Heavy content extraction & Markdown normalization for Notion/Drive runs in Python `apps/rag-service`; `connector-sync.processor.ts` preserves `contentChecksum` deduplication and updates `DataConnector.lastSyncAt`.
-**Verification:**
-- [x] Tests pass: `cd apps/rag-service && .venv/bin/pytest -v`, `pnpm --filter=api test`, & worker sync tests with mocked responses
-- [x] Build succeeds: `pnpm build && pnpm typecheck && pnpm lint`
-**Dependencies:** Phase 6B (`connector-sync.processor.ts`)
-**Files likely touched:**
-- `packages/shared/src/enums/index.ts`
-- `apps/rag-service/app/services/web_extractor.py` (or dedicated `connector_extractor.py`) & `app/api/v1/router.py`
-- `apps/api/src/modules/connectors/connectors.service.ts`
-- `apps/worker/src/processors/connector-sync.processor.ts`
-**Estimated scope:** Medium (4 files)
-
----
-
-## Checkpoint: Full Roadmap Complete
-- [x] All tasks in Phases 6C, 6D, and 6E checked off
-- [x] `pnpm lint && pnpm typecheck && pnpm build` pass with 0 errors
-- [x] Full API, `ai-core`, Python `pytest`, and browser E2E suites verified
-
+## Checkpoint M4: Microservices Migration Complete
+- [ ] All 17 tasks (M1-1 through M4-3) verified and checked off
+- [ ] Database-per-Service isolation, API Gateway routing, async event streams, and containerized CI verified
+- [ ] Walkthrough summary updated in artifacts

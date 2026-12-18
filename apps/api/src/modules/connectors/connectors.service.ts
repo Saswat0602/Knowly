@@ -13,7 +13,7 @@ import {
   QueueName,
 } from '@knowly/shared';
 import { PrismaService } from '../prisma/prisma.service';
-import { assertSafeExternalUrl, assertSafeExternalUrlWithDns } from '../mcp/mcp-url-guard';
+import { assertSafeExternalUrl, assertSafeExternalUrlWithDns } from '@knowly/shared/security';
 
 @Injectable()
 export class ConnectorsService {
@@ -64,7 +64,9 @@ export class ConnectorsService {
       if (!url) {
         throw new BadRequestException(`${type} connector requires config.url`);
       }
-      assertSafeExternalUrl(url);
+      assertSafeExternalUrl(url, {
+        createError: (msg) => new BadRequestException(msg),
+      });
       return;
     }
 
@@ -173,7 +175,9 @@ export class ConnectorsService {
       (params.type === ConnectorType.WEB_URL || params.type === ConnectorType.SITEMAP) &&
       typeof params.config.url === 'string'
     ) {
-      await assertSafeExternalUrlWithDns(params.config.url);
+      await assertSafeExternalUrlWithDns(params.config.url, {
+        createError: (msg) => new BadRequestException(msg),
+      });
     }
 
     const created = await this.prisma.dataConnector.create({
@@ -228,7 +232,9 @@ export class ConnectorsService {
           ? (existing.config as Record<string, unknown>)
           : {};
       if (typeof cfg.url === 'string' && cfg.url.trim()) {
-        await assertSafeExternalUrlWithDns(cfg.url);
+        await assertSafeExternalUrlWithDns(cfg.url, {
+          createError: (msg) => new BadRequestException(msg),
+        });
       }
     }
 

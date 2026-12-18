@@ -1,12 +1,12 @@
-import { Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { SSEClientTransport } from '@modelcontextprotocol/sdk/client/sse.js';
 import { wrapUntrustedToolData, type AgentToolDefinition } from '@knowly/ai-core';
 import type { McpServerConnectionDTO, McpToolSummaryDTO } from '@knowly/shared';
+import { assertSafeExternalUrlWithDns } from '@knowly/shared/security';
 import { z } from 'zod';
 import { PrismaService } from '../prisma/prisma.service';
-import { assertSafeExternalUrlWithDns } from './mcp-url-guard';
 
 /**
  * Classifies remote MCP tools as 'sensitive' when their name indicates a state-mutating
@@ -79,7 +79,9 @@ export class McpClientService {
     url: string;
     headers?: Record<string, string>;
   }): Promise<McpServerConnectionDTO> {
-    const parsedUrl = await assertSafeExternalUrlWithDns(params.url);
+    const parsedUrl = await assertSafeExternalUrlWithDns(params.url, {
+      createError: (msg) => new BadRequestException(msg),
+    });
     const created = await this.prisma.mcpServerConnection.create({
       data: {
         organizationId: params.organizationId,
@@ -129,7 +131,9 @@ export class McpClientService {
     conn: { url: string; transportType: string; headersJson: unknown },
     fn: (client: Client) => Promise<T>,
   ): Promise<T> {
-    const targetUrl = await assertSafeExternalUrlWithDns(conn.url);
+    const targetUrl = await assertSafeExternalUrlWithDns(conn.url, {
+      createError: (msg) => new BadRequestException(msg),
+    });
     const headers =
       conn.headersJson && typeof conn.headersJson === 'object'
         ? (conn.headersJson as Record<string, string>)

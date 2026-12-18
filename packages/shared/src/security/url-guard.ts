@@ -1,4 +1,3 @@
-import { BadRequestException } from '@nestjs/common';
 import * as dns from 'node:dns';
 import * as net from 'node:net';
 
@@ -18,6 +17,18 @@ const INTERNAL_EXACT_HOSTS = new Set([
 
 const INTERNAL_HOST_SUFFIXES = ['.localhost', '.local', '.internal', '.localdomain'];
 
+/**
+ * Framework-agnostic error thrown when an external URL or resolved IP fails SSRF validation.
+ */
+export class UnsafeExternalUrlError extends Error {
+  readonly statusCode = 400;
+
+  constructor(message: string) {
+    super(message);
+    this.name = 'UnsafeExternalUrlError';
+  }
+}
+
 export interface ResolvedIpRecord {
   address: string;
   family: number;
@@ -25,8 +36,21 @@ export interface ResolvedIpRecord {
 
 export type DnsLookupFn = (hostname: string) => Promise<ResolvedIpRecord[]>;
 
+export interface ExternalUrlGuardOptions {
+  allowPrivate?: boolean;
+  lookupFn?: DnsLookupFn;
+  createError?: (message: string) => Error;
+}
+
 const defaultDnsLookup: DnsLookupFn = (hostname) =>
   dns.promises.lookup(hostname, { all: true, verbatim: true });
+
+function raiseGuardError(message: string, options?: ExternalUrlGuardOptions): never {
+  if (options?.createError) {
+    throw options.createError(message);
+  }
+  throw new UnsafeExternalUrlError(message);
+}
 
 function stripBracketsAndZone(rawHost: string): string {
   const unbracketed =
@@ -139,12 +163,19 @@ function isInternalHostname(hostname: string): boolean {
   return INTERNAL_HOST_SUFFIXES.some((suffix) => clean.endsWith(suffix));
 }
 
-function assertIpIsPermitted(ip: string, allowPrivate: boolean): void {
+function assertIpIsPermitted(
+  ip: string,
+  allowPrivate: boolean,
+  options?: ExternalUrlGuardOptions,
+): void {
   if (isMetadataIpAddress(ip)) {
-    throw new BadRequestException('Cloud metadata / link-local IP addresses are blocked for security reasons');
+    raiseGuardError(
+      'Cloud metadata / link-local IP addresses are blocked for security reasons',
+      options,
+    );
   }
   if (!allowPrivate && isPrivateOrReservedIpAddress(ip)) {
-    throw new BadRequestException(`Private or reserved IP address (${ip}) is blocked by SSRF guard`);
+    raiseGuardError(`Private or reserved IP address (${ip}) is blocked by SSRF guard`, options);
   }
 }
 
@@ -152,21 +183,24 @@ function assertIpIsPermitted(ip: string, allowPrivate: boolean): void {
  * Synchronously validates external HTTP/HTTPS URLs for MCP servers and Data Connectors,
  * blocking cloud metadata endpoints unconditionally and guarding private/internal networks.
  */
-export function assertSafeExternalUrl(rawUrl: string): URL {
+export function assertSafeExternalUrl(
+  rawUrl: string,
+  options?: ExternalUrlGuardOptions,
+): URL {
   let parsed: URL;
   try {
     parsed = new URL(rawUrl.trim());
   } catch {
-    throw new BadRequestException(`Invalid URL: "${rawUrl}"`);
+    raiseGuardError(`Invalid URL: "${rawUrl}"`, options);
   }
 
   if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
-    throw new BadRequestException(`Only http/https URLs are supported (got "${parsed.protocol}")`);
+    raiseGuardError(`Only http/https URLs are supported (got "${parsed.protocol}")`, options);
   }
 
   const host = stripBracketsAndZone(parsed.hostname);
   if (!host) {
-    throw new BadRequestException('URL hostname is required');
+    raiseGuardError('URL hostname is required', options);
   }
 
   if (
@@ -174,16 +208,17 @@ export function assertSafeExternalUrl(rawUrl: string): URL {
     isMetadataIpAddress(host) ||
     host.startsWith('169.254.')
   ) {
-    throw new BadRequestException('Cloud metadata URLs are blocked for security reasons');
+    raiseGuardError('Cloud metadata URLs are blocked for security reasons', options);
   }
 
-  const allowPrivate = process.env.ALLOW_PRIVATE_NETWORK_CONNECTORS === 'true';
+  const allowPrivate =
+    options?.allowPrivate ?? process.env.ALLOW_PRIVATE_NETWORK_CONNECTORS === 'true';
   if (!allowPrivate && isInternalHostname(host)) {
-    throw new BadRequestException(`Internal hostname "${host}" is blocked by SSRF guard`);
+    raiseGuardError(`Internal hostname "${host}" is blocked by SSRF guard`, options);
   }
 
   if (net.isIP(host) !== 0) {
-    assertIpIsPermitted(host, allowPrivate);
+    assertIpIsPermitted(host, allowPrivate, options);
   }
 
   return parsed;
@@ -195,13 +230,17 @@ export function assertSafeExternalUrl(rawUrl: string): URL {
  */
 export async function assertSafeResolvedAddress(
   parsedUrl: URL,
-  lookupFn: DnsLookupFn = defaultDnsLookup,
+  lookupFnOrOptions: DnsLookupFn | ExternalUrlGuardOptions = defaultDnsLookup,
 ): Promise<void> {
+  const options: ExternalUrlGuardOptions | undefined =
+    typeof lookupFnOrOptions === 'function' ? { lookupFn: lookupFnOrOptions } : lookupFnOrOptions;
+  const lookupFn = options?.lookupFn ?? defaultDnsLookup;
   const host = stripBracketsAndZone(parsedUrl.hostname);
-  const allowPrivate = process.env.ALLOW_PRIVATE_NETWORK_CONNECTORS === 'true';
+  const allowPrivate =
+    options?.allowPrivate ?? process.env.ALLOW_PRIVATE_NETWORK_CONNECTORS === 'true';
 
   if (net.isIP(host) !== 0) {
-    assertIpIsPermitted(host, allowPrivate);
+    assertIpIsPermitted(host, allowPrivate, options);
     return;
   }
 
@@ -210,15 +249,15 @@ export async function assertSafeResolvedAddress(
     records = await lookupFn(host);
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
-    throw new BadRequestException(`DNS resolution failed for "${host}": ${msg}`);
+    raiseGuardError(`DNS resolution failed for "${host}": ${msg}`, options);
   }
 
   if (records.length === 0) {
-    throw new BadRequestException(`DNS resolution returned no records for "${host}"`);
+    raiseGuardError(`DNS resolution returned no records for "${host}"`, options);
   }
 
   for (const record of records) {
-    assertIpIsPermitted(record.address, allowPrivate);
+    assertIpIsPermitted(record.address, allowPrivate, options);
   }
 }
 
@@ -227,9 +266,12 @@ export async function assertSafeResolvedAddress(
  */
 export async function assertSafeExternalUrlWithDns(
   rawUrl: string,
-  lookupFn: DnsLookupFn = defaultDnsLookup,
+  lookupFnOrOptions: DnsLookupFn | ExternalUrlGuardOptions = defaultDnsLookup,
 ): Promise<URL> {
-  const parsed = assertSafeExternalUrl(rawUrl);
-  await assertSafeResolvedAddress(parsed, lookupFn);
+  const options: ExternalUrlGuardOptions | undefined =
+    typeof lookupFnOrOptions === 'function' ? { lookupFn: lookupFnOrOptions } : lookupFnOrOptions;
+  const parsed = assertSafeExternalUrl(rawUrl, options);
+  await assertSafeResolvedAddress(parsed, options);
   return parsed;
 }
+

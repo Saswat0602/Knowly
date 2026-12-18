@@ -1,17 +1,26 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { BadRequestException } from '@nestjs/common';
-import { assertSafeExternalUrl, assertSafeExternalUrlWithDns } from './mcp-url-guard';
+import {
+  UnsafeExternalUrlError,
+  assertSafeExternalUrl,
+  assertSafeExternalUrlWithDns,
+} from './url-guard.js';
 
 describe('assertSafeExternalUrl', () => {
   it('blocks cloud metadata endpoints, internal hostnames, and non-http protocols', () => {
-    assert.throws(() => assertSafeExternalUrl('http://169.254.169.254/latest/meta-data/'), BadRequestException);
-    assert.throws(() => assertSafeExternalUrl('http://metadata.google.internal/'), BadRequestException);
-    assert.throws(() => assertSafeExternalUrl('http://instance-data/latest/'), BadRequestException);
-    assert.throws(() => assertSafeExternalUrl('http://localhost:8080/mcp'), BadRequestException);
-    assert.throws(() => assertSafeExternalUrl('http://service.internal/api'), BadRequestException);
-    assert.throws(() => assertSafeExternalUrl('http://printer.local/'), BadRequestException);
-    assert.throws(() => assertSafeExternalUrl('file:///etc/passwd'), BadRequestException);
+    assert.throws(
+      () => assertSafeExternalUrl('http://169.254.169.254/latest/meta-data/'),
+      UnsafeExternalUrlError,
+    );
+    assert.throws(
+      () => assertSafeExternalUrl('http://metadata.google.internal/'),
+      UnsafeExternalUrlError,
+    );
+    assert.throws(() => assertSafeExternalUrl('http://instance-data/latest/'), UnsafeExternalUrlError);
+    assert.throws(() => assertSafeExternalUrl('http://localhost:8080/mcp'), UnsafeExternalUrlError);
+    assert.throws(() => assertSafeExternalUrl('http://service.internal/api'), UnsafeExternalUrlError);
+    assert.throws(() => assertSafeExternalUrl('http://printer.local/'), UnsafeExternalUrlError);
+    assert.throws(() => assertSafeExternalUrl('file:///etc/passwd'), UnsafeExternalUrlError);
   });
 
   it('blocks private IPv4 CIDRs, CGNAT, and private/loopback IPv6 ranges', () => {
@@ -32,16 +41,29 @@ describe('assertSafeExternalUrl', () => {
     ];
 
     for (const url of blockedUrls) {
-      assert.throws(() => assertSafeExternalUrl(url), BadRequestException, `Expected SSRF block for ${url}`);
+      assert.throws(
+        () => assertSafeExternalUrl(url),
+        UnsafeExternalUrlError,
+        `Expected SSRF block for ${url}`,
+      );
     }
   });
 
-  it('allows public HTTPS URLs and public IPs', () => {
+  it('allows public HTTPS URLs and public IPs and supports custom error factories', () => {
     const parsed = assertSafeExternalUrl('https://mcp.example.com/mcp');
     assert.equal(parsed.hostname, 'mcp.example.com');
 
     const publicIp = assertSafeExternalUrl('https://93.184.216.34/docs');
     assert.equal(publicIp.hostname, '93.184.216.34');
+
+    class CustomHttpError extends Error {}
+    assert.throws(
+      () =>
+        assertSafeExternalUrl('http://127.0.0.1/bad', {
+          createError: (msg) => new CustomHttpError(msg),
+        }),
+      CustomHttpError,
+    );
   });
 
   it('respects ALLOW_PRIVATE_NETWORK_CONNECTORS for private hosts while always blocking metadata', () => {
@@ -49,8 +71,11 @@ describe('assertSafeExternalUrl', () => {
     try {
       process.env.ALLOW_PRIVATE_NETWORK_CONNECTORS = 'true';
       assert.equal(assertSafeExternalUrl('http://127.0.0.1:11434/v1').hostname, '127.0.0.1');
-      assert.throws(() => assertSafeExternalUrl('http://169.254.169.254/latest/meta-data/'), BadRequestException);
-      assert.throws(() => assertSafeExternalUrl('http://[fe80::1]/'), BadRequestException);
+      assert.throws(
+        () => assertSafeExternalUrl('http://169.254.169.254/latest/meta-data/'),
+        UnsafeExternalUrlError,
+      );
+      assert.throws(() => assertSafeExternalUrl('http://[fe80::1]/'), UnsafeExternalUrlError);
     } finally {
       if (prev === undefined) {
         delete process.env.ALLOW_PRIVATE_NETWORK_CONNECTORS;
@@ -68,7 +93,7 @@ describe('assertSafeExternalUrlWithDns', () => {
         assertSafeExternalUrlWithDns('https://rebind.attacker.example/mcp', async () => [
           { address: '127.0.0.1', family: 4 },
         ]),
-      BadRequestException,
+      UnsafeExternalUrlError,
     );
 
     await assert.rejects(
@@ -76,7 +101,7 @@ describe('assertSafeExternalUrlWithDns', () => {
         assertSafeExternalUrlWithDns('https://rebind-meta.example/mcp', async () => [
           { address: '169.254.169.254', family: 4 },
         ]),
-      BadRequestException,
+      UnsafeExternalUrlError,
     );
 
     await assert.rejects(
@@ -84,7 +109,7 @@ describe('assertSafeExternalUrlWithDns', () => {
         assertSafeExternalUrlWithDns('https://rebind-v6.example/mcp', async () => [
           { address: 'fd00::10', family: 6 },
         ]),
-      BadRequestException,
+      UnsafeExternalUrlError,
     );
   });
 
@@ -96,3 +121,4 @@ describe('assertSafeExternalUrlWithDns', () => {
     assert.equal(resolved.hostname, 'mcp.example.com');
   });
 });
+

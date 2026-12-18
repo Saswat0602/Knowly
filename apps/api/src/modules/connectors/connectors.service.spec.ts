@@ -116,5 +116,33 @@ describe('ConnectorsService', () => {
     });
     assert.equal(createdGithub.type, ConnectorType.GITHUB);
   });
+
+  it('rejects private/metadata WEB_URL connectors with NestJS BadRequestException via @knowly/shared/security', async () => {
+    const service = createService();
+
+    await assert.rejects(
+      () =>
+        service.create({
+          knowledgeBaseId: 'kb-1',
+          organizationId: 'org-1',
+          name: 'Metadata SSRF Attempt',
+          type: ConnectorType.WEB_URL,
+          config: { url: 'http://169.254.169.254/latest/meta-data/' },
+        }),
+      BadRequestException,
+    );
+
+    await assert.rejects(
+      () =>
+        service.create({
+          knowledgeBaseId: 'kb-1',
+          organizationId: 'org-1',
+          name: 'Internal Network SSRF Attempt',
+          type: ConnectorType.SITEMAP,
+          config: { url: 'http://10.0.0.5/sitemap.xml' },
+        }),
+      BadRequestException,
+    );
+  });
 });
 

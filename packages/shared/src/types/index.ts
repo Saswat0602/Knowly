@@ -1,4 +1,5 @@
 import { DocumentFormat, DocumentStatus, UserRole } from '../enums/index.js';
+export * from './internal.types.js';
 
 export interface ApiResponse<T> {
   success: boolean;
